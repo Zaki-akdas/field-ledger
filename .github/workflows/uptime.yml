@@ -1,0 +1,54 @@
+name: uptime
+
+# Polls the live app and /api/status every 15 minutes using the three rules
+# from PRODUCTION-CHECKLIST.md (service degraded, backup stale >26h, slow DB),
+# failing the workflow so GitHub notifies on any degradation.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    name: Production health & status
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify live endpoints & /api/status thresholds
+        env:
+          BASE_URL: https://field-ledger-theta.vercel.app
+        run: |
+          node -e '
+          (async () => {
+            const base = process.env.BASE_URL;
+            const home = await fetch(base + "/");
+            if (home.status !== 200) throw new Error("GET / returned HTTP " + home.status);
+            const html = await home.text();
+            if (!html.includes("<div id=\"root\">")) throw new Error("SPA root missing on /");
+
+            const health = await fetch(base + "/api/health");
+            if (health.status !== 200) throw new Error("/api/health returned HTTP " + health.status);
+            const hj = await health.json();
+            if (!hj.ok) throw new Error("/api/health ok !== true");
+
+            const status = await fetch(base + "/api/status");
+            const sj = await status.json().catch(() => ({}));
+            console.log("STATUS:", status.status, JSON.stringify(sj));
+            if (status.status !== 200 || !sj.ok) {
+              throw new Error("Service degraded: HTTP " + status.status + " " + JSON.stringify(sj));
+            }
+            if (sj.checks?.backup?.stale) {
+              throw new Error("Backup stale: age_hours=" + sj.checks.backup.age_hours);
+            }
+            for (const [k, v] of Object.entries(sj.checks || {})) {
+              if (!v?.ok) throw new Error("Check failed: " + k + " -> " + JSON.stringify(v));
+              if (Number(v.latency_ms) > 2000) {
+                throw new Error("Latency >2000ms on " + k + ": " + v.latency_ms + "ms");
+              }
+            }
+
+            const up = await fetch(base + "/uploads/nope.jpg");
+            if (up.status !== 403) throw new Error("Unsigned /uploads/ returned " + up.status + " instead of 403");
+
+            console.log("✅ All uptime, DB, storage, backup freshness, and upload security checks passed");
+          })().catch((e) => { console.error(e.message); process.exit(1); });
+          '

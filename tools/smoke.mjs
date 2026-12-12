@@ -174,7 +174,7 @@ async function run() {
     ['Cancellations', 'off the book'],
     ['Shortages', 'deducted from expected'],
     ['Cash rollup', 'Denomination'],
-    ['Upload bills', 'dispatch sheet'],
+    ['Upload bills', 'sale report sheet'],
   ]) {
     await click(admin, label);
     const ok = await waitForText(admin, needle);

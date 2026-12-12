@@ -5,6 +5,7 @@
  */
 import pg from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { resolvePgUrl, pgConfig } from './pgConfig.js';
 
 const { Pool } = pg;
 
@@ -15,14 +16,14 @@ const { Pool } = pg;
 // every amount this app can hold, and all SQL aggregation stays in numeric.)
 pg.types.setTypeParser(1700, (v) => (v === null ? null : parseFloat(v)));
 
-if (!process.env.DATABASE_URL) {
-  console.error('[db] DATABASE_URL environment variable is not set.');
+const dbUrl = resolvePgUrl();
+if (!dbUrl) {
+  console.error('[db] DATABASE_URL (or POSTGRES_URL) environment variable is not set.');
   process.exit(1);
 }
 
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
+  ...pgConfig(dbUrl),
   // DATABASE_URL points at Supabase's transaction-mode pooler (port 6543),
   // which multiplexes many client connections over a few backends — no
   // per-session cap and no backend pinned while a client idles. Each request

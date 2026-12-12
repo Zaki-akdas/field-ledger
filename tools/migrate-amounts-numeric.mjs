@@ -15,10 +15,11 @@
  */
 import pg from 'pg';
 import { pathToFileURL } from 'node:url';
+import { pgConfig, resolvePgUrl } from '../server/pgConfig.js';
 
-const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+const DB_URL = resolvePgUrl({ direct: true });
 if (!DB_URL) {
-  console.error('[migrate-amounts-numeric] Set SUPABASE_DB_URL (or DATABASE_URL) to the PostgreSQL connection string.');
+  console.error('[migrate-amounts-numeric] Set SUPABASE_DB_URL, DATABASE_URL, or POSTGRES_URL to the PostgreSQL connection string.');
   process.exit(1);
 }
 
@@ -62,10 +63,7 @@ export async function migrateAmountColumns(client) {
 
 // Run directly: `node tools/migrate-amounts-numeric.mjs`
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const client = new pg.Client({
-    connectionString: DB_URL,
-    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-  });
+  const client = new pg.Client(pgConfig(DB_URL));
   await client.connect();
   console.log('[migrate-amounts-numeric] Connected — rewriting money columns:');
   const changed = await migrateAmountColumns(client);

@@ -24,6 +24,8 @@ export const app = express();
 // Behind a reverse proxy (Vercel, Fly, nginx) the socket IP is the proxy's;
 // trust one hop so rate limiting keys on the real client IP.
 app.set('trust proxy', 1);
+// Dynamic API JSON should never serve stale 304 HTTP cache hits after writes.
+app.set('etag', false);
 
 // ── Security headers ───────────────────────────────────────────────────
 app.use(helmet({
@@ -95,6 +97,16 @@ app.use((req, res, next) => {
 });
 
 // ── Routes ─────────────────────────────────────────────────────────────
+// Prevent browser/SW HTTP caching of live DB JSON, and keep any offline SW
+// cache separated per Bearer token via Vary: Authorization.
+app.use('/api', (req, res, next) => {
+  if (req.path !== '/status') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  res.setHeader('Vary', 'Authorization');
+  next();
+});
 app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 // Deeper status for uptime checkers (DB latency, storage, backup age) —
 // public like /health, self-cached 30 s so pollers add no real load.

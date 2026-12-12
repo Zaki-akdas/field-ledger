@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(up.statusCode, up.headers);
       up.pipe(res);
     });
-    proxy.on('error', () => { res.writeHead(502); res.end(); });
+    proxy.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
     req.pipe(proxy);
     return;
   }

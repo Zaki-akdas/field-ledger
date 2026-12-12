@@ -46,12 +46,14 @@ router.get('/bills/:id', handle(async (req, res) => {
     c.denominations = await q('SELECT denom, count FROM cash_denominations WHERE collection_id = $1 ORDER BY denom DESC', [c.id]);
   }
   const shortItems = await q('SELECT * FROM short_items WHERE bill_id = $1 ORDER BY id', [bill.id]);
+  const hasBillItems = await q1("SELECT to_regclass('public.bill_items') IS NOT NULL AS exists");
+  const items = hasBillItems?.exists ? await q('SELECT * FROM bill_items WHERE bill_id = $1 ORDER BY id', [bill.id]) : [];
   const cancellation = (await q('SELECT * FROM cancellations WHERE bill_id = $1', [bill.id]))[0] || null;
   const edits = await q(`
     SELECT e.id, e.field, e.old_value, e.new_value, e.created_at, u.name AS edited_by_name
     FROM bill_edits e JOIN users u ON u.id = e.edited_by
     WHERE e.bill_id = $1 ORDER BY e.id DESC`, [bill.id]);
-  res.json({ bill, collections: collectionsList, short_items: shortItems, cancellation, edits });
+  res.json({ bill, collections: collectionsList, short_items: shortItems, items, cancellation, edits });
 }));
 
 // Office corrections to a bill or its shop card. Admin-only (enforced in
@@ -69,10 +71,15 @@ router.post('/bills', handle(async (req, res) => {
 
 router.post('/bills/upload', upload.single('file'), handle(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Choose an Excel, CSV or PDF file to upload.' });
-  const ownerId = req.user.role === 'admin' && req.body.salesman_id ? Number(req.body.salesman_id) : req.user.id;
+  const isAdmin = req.user.role === 'admin';
+  const ownerId = isAdmin
+    ? (req.body.salesman_id ? Number(req.body.salesman_id) : null)
+    : req.user.id;
   const opts = {
     salesmanId: ownerId,
-    billDate: req.body.bill_date || todayISO(),
+    allowSalesmanColumn: isAdmin,
+    billDate: req.query.bill_date || req.body.bill_date || todayISO(),
+    useFileDate: (req.query.use_file_date ?? req.body.use_file_date) !== '0',
     file: req.file.filename,
   };
   try {
@@ -247,6 +254,33 @@ router.get('/me/dashboard', handle(async (req, res) => {
     "SELECT COALESCE(SUM(amount::numeric),0)::float8 AS cash_today FROM collections WHERE salesman_id = $1 AND mode = 'cash' AND collection_date = $2",
     [salesmanId, todayISO()],
   );
+  // Activity recorded on collection_date / cancel_date inside [from, to],
+  // independent of bill_date (e.g. yesterday's uploaded sheet collected today).
+  const collRows = await q(
+    `SELECT mode, COALESCE(SUM(amount::numeric),0)::float8 AS total, COUNT(*)::int AS entries
+     FROM collections
+     WHERE salesman_id = $1
+       AND ($2::text IS NULL OR collection_date >= $2)
+       AND ($3::text IS NULL OR collection_date <= $3)
+     GROUP BY mode`,
+    [salesmanId, from || null, to || null],
+  );
+  const activityByMode = { cash: 0, online: 0, cheque: 0, credit_note: 0 };
+  let activityCollected = 0;
+  for (const row of collRows) {
+    if (row.mode in activityByMode) activityByMode[row.mode] = round2(row.total);
+    activityCollected += Number(row.total) || 0;
+  }
+  const cancelAct = await q1(
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount::numeric),0)::float8 AS amt
+     FROM cancellations
+     WHERE salesman_id = $1
+       AND ($2::text IS NULL OR cancel_date >= $2)
+       AND ($3::text IS NULL OR cancel_date <= $3)`,
+    [salesmanId, from || null, to || null],
+  );
+  const allBills = (from || to) ? await billRows({ salesmanId }) : bills;
+  const openRoute = allBills.filter((b) => b.status === 'pending' || b.status === 'partial');
   res.json({
     range: { from: from || null, to: to || null },
     expected: r.expected,
@@ -260,6 +294,17 @@ router.get('/me/dashboard', handle(async (req, res) => {
     pending: { count: pending.length, amount: round2(pendingAmount) },
     cash_in_hand: round2(deposit?.cash_today || 0),
     pending_list: pending.slice(0, 60),
+    activity: {
+      collected: round2(activityCollected),
+      by_mode: activityByMode,
+      cancelled_count: cancelAct?.cnt || 0,
+      cancelled_amount: round2(cancelAct?.amt || 0),
+    },
+    open_route: {
+      count: openRoute.length,
+      amount: round2(openRoute.reduce((a, b) => a + b.balance, 0)),
+      bill_count: allBills.length,
+    },
   });
 }));
 

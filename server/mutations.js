@@ -32,6 +32,7 @@ export async function createBill({ payload = {}, user }) {
   const invoiceNo = String(payload.invoice_no || '').trim();
   const shopName = String(payload.shop_name || '').trim();
   const area = String(payload.area || '').trim();
+  const phone = String(payload.phone || '').trim();
   const amt = Number(payload.amount);
 
   if (!invoiceNo) throw new HttpError(400, 'Enter the invoice number.');
@@ -57,8 +58,11 @@ export async function createBill({ payload = {}, user }) {
   let shopId;
   if (shop) {
     shopId = shop.id;
+    if (phone && !shop.phone) {
+      await qx('UPDATE shops SET phone = $1 WHERE id = $2', [phone, shopId]);
+    }
   } else {
-    const r = await qx('INSERT INTO shops (name, area, salesman_id) VALUES ($1, $2, $3) RETURNING id', [shopName, area || null, ownerId]);
+    const r = await qx('INSERT INTO shops (name, area, phone, salesman_id) VALUES ($1, $2, $3, $4) RETURNING id', [shopName, area || null, phone || null, ownerId]);
     shopId = r.rows[0].id;
   }
 
@@ -100,7 +104,45 @@ export async function createBill({ payload = {}, user }) {
     if (existing) return { bill: await billRow(existing.id), deduped: true };
   }
 
-  return { bill: await billRow(r.rows[0].id) };
+  const billId = r.rows[0].id;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length > 0) {
+    const reg = await q1("SELECT to_regclass('public.bill_items') IS NOT NULL AS exists");
+    const canStoreItems = Boolean(reg?.exists);
+    for (const it of items) {
+      const itemName = String(it.item_name || it.product || '').trim();
+      if (!itemName) continue;
+      const qty = Number(it.qty) || 0;
+      const itemAmt = round2(Number(it.amount) || 0);
+      const unitPrice = Number(it.unit_price) || (qty > 0 ? round2(itemAmt / qty) : 0);
+      const effectiveRate = qty > 0 && itemAmt > 0 ? round2(itemAmt / qty) : round2(unitPrice);
+      if (canStoreItems) {
+        await qx(
+          `INSERT INTO bill_items (bill_id, item_name, item_code, qty, unit, unit_price, tax_percent, tax_amount, amount)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            billId,
+            itemName,
+            it.item_code ? String(it.item_code).trim() : null,
+            qty,
+            it.unit ? String(it.unit).trim() : null,
+            unitPrice,
+            Number(it.tax_percent) || 0,
+            round2(Number(it.tax_amount) || 0),
+            itemAmt,
+          ],
+        );
+      }
+      if (user.role === 'admin' && effectiveRate > 0) {
+        await qx(
+          'INSERT INTO products (name, default_rate) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING',
+          [itemName, effectiveRate],
+        );
+      }
+    }
+  }
+
+  return { bill: await billRow(billId) };
 }
 
 /* ------------------------------------------------------------- bill edit --- */
@@ -149,7 +191,7 @@ export async function editBill({ billId, payload = {}, user }) {
       const sid = Number(b.salesman_id);
       const s = await q1("SELECT id, name FROM users WHERE id = $1 AND role = 'salesman' AND active = 1", [sid]);
       if (!s) throw new HttpError(400, 'Pick a valid salesman for this route.');
-      updates.push({ field: 'salesman_id', value: sid });
+      updates.push({ field: 'salesman_id', value: sid, labelValue: s.name });
     }
   }
 
@@ -190,7 +232,11 @@ export async function editBill({ billId, payload = {}, user }) {
         `UPDATE bills SET ${u.field} = $1 WHERE id = $2`,
         [u.field === 'salesman_id' ? u.value : String(u.value), bill.id],
       );
-      edits.push({ field: u.field, old_value: before == null ? null : String(before), new_value: String(u.value) });
+      edits.push({
+        field: u.field,
+        old_value: before == null ? null : String(before),
+        new_value: String(u.labelValue ?? u.value),
+      });
     }
     for (const u of shopUpdates) {
       await client.query(`UPDATE shops SET ${u.field} = $1 WHERE id = $2`, [u.value, bill.shop_id]);
@@ -424,9 +470,10 @@ export async function addShortItems({ payload = {}, user }) {
   }
 
   const total = round2(clean.reduce((a, i) => a + i.amount, 0));
-  const remainingAfter = round2(bill.amount - bill.short_amount - total);
+  const maxShort = round2(bill.amount - bill.short_amount - bill.collected_amount);
+  const remainingAfter = round2(maxShort - total);
   if (remainingAfter < -0.5) {
-    throw new HttpError(422, `Shortage of ₹${total.toLocaleString('en-IN')} is more than the ₹${round2(bill.amount - bill.short_amount).toLocaleString('en-IN')} left on invoice ${bill.invoice_no}. Check the quantity or rate.`);
+    throw new HttpError(422, `Shortage of ₹${total.toLocaleString('en-IN')} is more than the ₹${Math.max(0, maxShort).toLocaleString('en-IN')} uncollected balance left on invoice ${bill.invoice_no}. Check the quantity or rate.`);
   }
 
   const date = todayISO();

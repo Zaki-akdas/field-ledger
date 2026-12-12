@@ -14,9 +14,9 @@ const TONE = { delivered: 'settled', partial: 'attention', pending: 'neutral', c
 /** Shared action buttons rendered below each mobile card and inside the table. */
 function BillActions({ b, busy, onEdit, onDelete, onPurge }) {
   return (
-    <div className="flex items-center gap-2 pt-2 mt-2 border-t border-line md:border-0 md:pt-0 md:mt-0" onClick={(e) => e.stopPropagation()}>
+    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
       <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); onEdit(b); }}>Edit</Btn>
-      <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={(e) => { e.stopPropagation(); onDelete(b, e); }} disabled={busy}>Delete</Btn>
+      <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={(e) => { e.stopPropagation(); onDelete(b); }} disabled={busy}>Delete</Btn>
       <Btn size="sm" variant="ghost" className="text-red-600 hover:text-red-800" onClick={(e) => { e.stopPropagation(); onPurge(b); }} disabled={busy}>Hard delete</Btn>
     </div>
   );
@@ -192,7 +192,7 @@ export default function Bills() {
             col('Salesman', (b) => <span><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>),
             col('Date', (b) => dateLabel(b.bill_date)),
             col('Actions', (b) => (
-              <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={handleDelete} onPurge={setPurging} />
+              <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={setDeleting} onPurge={setPurging} />
             )),
           ]}
           rows={bills}
@@ -204,7 +204,7 @@ export default function Bills() {
             'aria-label': `Edit ${b.invoice_no}`,
             className: 'cursor-pointer',
           })}
-          cardProps={(b) => ({ onClick: () => setEditing(b), role: 'button', tabIndex: 0, 'aria-label': `Edit ${b.invoice_no}`, className: 'cursor-pointer anim-press' })}
+          cardProps={() => ({ className: 'cursor-pointer anim-press' })}
           empty={<p className="py-10 text-center text-ink-faint">No bills match these filters.</p>}
         />
       )}

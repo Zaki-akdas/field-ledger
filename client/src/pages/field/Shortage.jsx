@@ -34,13 +34,37 @@ export default function Shortage() {
   const [busy, setBusy] = useState(false);
 
   const bill = data?.bill;
+  const orderItems = data?.items || [];
   const total = items.reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.rate) || 0), 0);
 
   const update = (idx, patch) => setItems((list) => list.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
 
+  const itemRate = (it) => {
+    const q = Number(it.qty) || 0;
+    const a = Number(it.amount) || 0;
+    if (q > 0 && a > 0) return Math.round((a / q) * 100) / 100;
+    return Number(it.unit_price) || 0;
+  };
+
   const pickProduct = (idx, name) => {
+    const orderMatch = orderItems.find((p) => p.item_name === name);
+    if (orderMatch) {
+      update(idx, { product: name, rate: String(itemRate(orderMatch)) });
+      return;
+    }
     const match = (products.data?.products || []).find((p) => p.name === name);
     update(idx, { product: name, rate: match ? String(match.default_rate) : '' });
+  };
+
+  const fillFromOrderItem = (it) => {
+    const rate = String(itemRate(it));
+    setItems((list) => {
+      const emptyIdx = list.findIndex((row) => !row.product.trim());
+      if (emptyIdx !== -1) {
+        return list.map((row, idx) => (idx === emptyIdx ? { ...row, product: it.item_name, rate } : row));
+      }
+      return [...list, { product: it.item_name, qty: '', rate, reason: '' }];
+    });
   };
 
   const submit = async () => {
@@ -87,6 +111,23 @@ export default function Shortage() {
         <p className="mt-2 text-[13px] text-ink-soft">
           Short items are deducted from what you’re expected to collect on this bill.
         </p>
+        {orderItems.length > 0 && (
+          <div className="mt-3 border-t border-line pt-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Tap an item from this order</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {orderItems.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => fillFromOrderItem(it)}
+                  className="rounded-full border border-line bg-paper px-2.5 py-1 text-[12px] text-ink-soft hover:border-line-strong hover:text-ink"
+                >
+                  {it.item_name} <span className="num text-ink-faint">({it.qty}{it.unit ? ` ${it.unit}` : ''})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
       <div className="mt-4 space-y-3">
@@ -138,7 +179,10 @@ export default function Shortage() {
         ))}
 
         <datalist id="product-list">
-          {(products.data?.products || []).map((p) => <option key={p.id} value={p.name} />)}
+          {orderItems.map((p) => <option key={`ord-${p.id}`} value={p.item_name} />)}
+          {(products.data?.products || [])
+            .filter((p) => !orderItems.some((o) => o.item_name === p.name))
+            .map((p) => <option key={p.id} value={p.name} />)}
         </datalist>
 
         <Btn variant="secondary" block onClick={() => setItems((l) => [...l, blankItem()])}>

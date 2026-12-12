@@ -49,6 +49,14 @@ export function useRealtime(table = null, onEvent = null) {
       delayRef.current = RECONNECT_DELAY; // Reset backoff on success
     };
 
+    // Serverless hosts close immediately with `disabled` so the client
+    // doesn't hammer the endpoint on reconnect backoff.
+    es.addEventListener('disabled', () => {
+      closed = true;
+      es.close();
+      setConnected(false);
+    });
+
     for (const t of tables) {
       es.addEventListener(t, (e) => {
         if (closed) return;

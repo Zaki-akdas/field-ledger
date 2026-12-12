@@ -147,6 +147,26 @@ export default function BillDetail() {
         </div>
       )}
 
+      {data.items?.length > 0 && (
+        <div className="mt-6">
+          <SectionTitle hint={`${data.items.length} ${data.items.length === 1 ? 'item' : 'items'}`}>Ordered items</SectionTitle>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface divide-y divide-line">
+            {data.items.map((it) => (
+              <div key={it.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-medium leading-snug">{it.item_name}</p>
+                  <p className="num mt-0.5 text-[12px] text-ink-faint">
+                    {it.qty}{it.unit ? ` ${it.unit}` : ''} × ₹{money(it.unit_price)}
+                    {it.tax_percent > 0 ? ` · +${it.tax_percent}% tax` : ''}
+                  </p>
+                </div>
+                <p className="num shrink-0 text-[13.5px] font-medium">₹{money(it.amount)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {data.short_items?.length > 0 && (
         <div className="mt-6">
           <SectionTitle hint={`−₹${money(bill.short_amount)} off expected`}>Short items</SectionTitle>

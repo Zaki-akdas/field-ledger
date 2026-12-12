@@ -22,8 +22,9 @@ async function findUserByCode(code) {
 }
 
 export const router = Router();
+const handle = (fn) => (req, res, next) => { fn(req, res, next).catch(next); };
 
-router.post('/login', async (req, res) => {
+router.post('/login', handle(async (req, res) => {
   const { code, password } = req.body || {};
   if (!code || !password) return res.status(400).json({ error: 'Enter your login code and password.' });
   const attempted = String(code).trim().toLowerCase();
@@ -49,7 +50,7 @@ router.post('/login', async (req, res) => {
   // change-password screen; every other API call is refused until rotation
   // completes (requireAuth → passwordChangeRequired).
   res.json({ token, user: publicUser(user), must_change_password: Boolean(user.must_change_password) });
-});
+}));
 
 // Open salesman self-signup: a new field user picks their own login code,
 // name, and password and lands straight in the app on an empty route. Role is
@@ -94,12 +95,12 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
-router.post('/logout', async (req, res) => {
+router.post('/logout', handle(async (req, res) => {
   const header = req.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (token) await destroySession(token);
   res.json({ ok: true });
-});
+}));
 
 router.get('/me', requireAuth, (req, res) => {
   // must_change_password rides along so the client can route a flagged
@@ -115,7 +116,7 @@ router.get('/me', requireAuth, (req, res) => {
  * a just-verified identity; the old token stays valid until its natural
  * expiry so other open tabs are not signed out.
  */
-router.post('/reauth', requireAuth, async (req, res) => {
+router.post('/reauth', requireAuth, handle(async (req, res) => {
   const { password } = req.body || {};
   if (!password) return res.status(400).json({ error: 'Enter your password to continue.' });
   const user = await q1('SELECT * FROM users WHERE id = $1 AND active = 1', [req.user.id]);
@@ -124,9 +125,9 @@ router.post('/reauth', requireAuth, async (req, res) => {
   }
   const token = await createSession(user);
   res.json({ token, user: publicUser(user) });
-});
+}));
 
-router.post('/password', requireAuth, async (req, res) => {
+router.post('/password', requireAuth, handle(async (req, res) => {
   const { current_password: current, new_password: next } = req.body || {};
   const user = await q1('SELECT * FROM users WHERE id = $1', [req.user.id]);
   if (!current || !verifyPassword(String(current), user.password_hash)) {
@@ -145,4 +146,4 @@ router.post('/password', requireAuth, async (req, res) => {
   // the change is worthless afterwards.
   await qx('DELETE FROM sessions WHERE user_id = $1 AND token <> $2', [user.id, req._token]);
   res.json({ ok: true });
-});
+}));

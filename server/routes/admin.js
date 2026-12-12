@@ -98,6 +98,8 @@ router.get('/salesmen/:id', async (req, res, next) => {
         COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount,
         CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
              WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) <= 0 THEN 'pending'
+             WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) >= b.amount
+                  - COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0) - 0.5 THEN 'delivered'
              ELSE 'partial' END AS status
       FROM bills b JOIN shops s ON s.id = b.shop_id
       WHERE b.salesman_id = $1 AND b.bill_date BETWEEN $2 AND $3
@@ -315,27 +317,30 @@ router.get('/shops', async (req, res, next) => {
 router.get('/bills/pending-summary', async (req, res, next) => {
   try {
     const { from, to, salesmanId } = rangeOf(req);
-    const whereSalesman = salesmanId ? 'AND u.id = $1' : '';
-    const whereDate = 'b.bill_date BETWEEN $2 AND $3';
-    const params = salesmanId ? [salesmanId, from, to] : [from, to];
+    const whereSalesman = salesmanId ? 'AND u.id = $3' : '';
+    const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const rows = await q(`
       SELECT u.id, u.code, u.name,
         COUNT(*)::int AS bill_count,
+        COUNT(*) FILTER (
+          WHERE b.cancelled_at IS NULL
+            AND COALESCE(col.collected, 0) < b.amount - COALESCE(sh.short, 0) - 0.5
+        )::int AS open_count,
         COALESCE(SUM(b.amount::numeric),0)::float8 AS bill_amount,
         COALESCE(SUM(CASE WHEN b.cancelled_at IS NOT NULL THEN b.amount::numeric ELSE 0 END),0)::float8 AS cancelled_amount,
-        COALESCE(SUM(COALESCE(si.amount::numeric,0)),0)::float8 AS short_amount,
-        COALESCE(SUM(COALESCE(c.amount::numeric,0)),0)::float8 AS collected_amount,
-        COALESCE(SUM(CASE WHEN b.cancelled_at IS NULL THEN b.amount::numeric - COALESCE(si.amount::numeric,0) - COALESCE(c.amount::numeric,0) ELSE 0 END),0)::float8 AS outstanding
+        COALESCE(SUM(COALESCE(sh.short, 0)),0)::float8 AS short_amount,
+        COALESCE(SUM(COALESCE(col.collected, 0)),0)::float8 AS collected_amount,
+        COALESCE(SUM(CASE WHEN b.cancelled_at IS NULL THEN b.amount::numeric - COALESCE(sh.short, 0) - COALESCE(col.collected, 0) ELSE 0 END),0)::float8 AS outstanding
       FROM bills b
       JOIN users u ON u.id = b.salesman_id
-      LEFT JOIN short_items si ON si.bill_id = b.id
-      LEFT JOIN collections c ON c.bill_id = b.id
-      WHERE ${whereDate} ${whereSalesman}
+      LEFT JOIN (SELECT bill_id, SUM(amount::numeric) AS short FROM short_items GROUP BY bill_id) sh ON sh.bill_id = b.id
+      LEFT JOIN (SELECT bill_id, SUM(amount::numeric) AS collected FROM collections GROUP BY bill_id) col ON col.bill_id = b.id
+      WHERE b.bill_date BETWEEN $1 AND $2 ${whereSalesman}
       GROUP BY u.id, u.code, u.name
       ORDER BY u.code`, params);
 
-    const totalOutstanding = round2(rows.reduce((a, r) => a + (Number(r.outstanding) || 0), 0));
-    const totalOpen = rows.reduce((a, r) => a + Number(r.bill_count), 0);
+    const totalOutstanding = round2(rows.reduce((a, r) => a + Math.max(0, Number(r.outstanding) || 0), 0));
+    const totalOpen = rows.reduce((a, r) => a + Number(r.open_count), 0);
 
     res.json({
       range: { from, to },

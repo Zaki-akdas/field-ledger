@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/context.jsx';
-import { todayISO, money } from '../../lib/format.js';
+import { todayISO, money, dateLabel } from '../../lib/format.js';
 import { originState } from '../../lib/fieldBack.js';
 import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, StatusPill, cx } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
@@ -29,11 +29,21 @@ export default function Bills({ mode = 'all' }) {
   const collectOnly = mode === 'collect';
   useTitle(collectOnly ? 'To collect' : "Today's bills");
   const { user } = useAuth();
+  const location = useLocation();
   const today = todayISO();
   const viewKey = `billsView:${user?.code || 'unknown'}:${collectOnly ? 'collect' : 'bills'}`;
-  const [scope, setScope] = useState(() => readSavedView(viewKey)?.scope ?? 'today');
+  const requestedScope = location.state?.scope;
+  const [scope, setScope] = useState(() => (
+    requestedScope === 'today' || requestedScope === 'all'
+      ? requestedScope
+      : readSavedView(viewKey)?.scope ?? (collectOnly ? 'all' : 'today')
+  ));
   const [status, setStatus] = useState(() => readSavedView(viewKey)?.status ?? (collectOnly ? 'open' : 'all'));
   const [q, setQ] = useState('');
+
+  useEffect(() => {
+    if (requestedScope === 'today' || requestedScope === 'all') setScope(requestedScope);
+  }, [requestedScope]);
 
   useEffect(() => {
     try { sessionStorage.setItem(viewKey, JSON.stringify({ scope, status })); } catch { /* private mode */ }
@@ -41,6 +51,8 @@ export default function Bills({ mode = 'all' }) {
 
   const path = scope === 'today' ? `/bills?from=${today}&to=${today}` : '/bills';
   const { data, loading, error } = useApi(path);
+  const allFallback = useApi(scope === 'today' && !loading && (data?.bills || []).length === 0 ? '/bills' : null);
+  const otherDateBills = scope === 'today' ? (allFallback.data?.bills || []) : [];
 
   const bills = useMemo(() => {
     let rows = data?.bills || [];
@@ -108,7 +120,7 @@ export default function Bills({ mode = 'all' }) {
           className="h-11 min-h-[44px] shrink-0"
           aria-pressed={scope === 'all'}
         >
-          {scope === 'today' ? 'Today' : 'All'}
+          {scope === 'today' ? 'Today' : 'All dates'}
         </Btn>
       </div>
 
@@ -158,11 +170,25 @@ export default function Bills({ mode = 'all' }) {
 
       {loading ? <Loading label="Loading bills…" /> : bills.length === 0 ? (
         <EmptyState
-          title={q ? `Nothing matches “${q}”` : status === 'open' ? 'Nothing left to collect' : 'No bills yet — upload today’s batch to start'}
-          body={q ? 'Check the spelling or clear the search.' : status === 'open' ? 'Every bill on this list is closed. New ones will appear here.' : 'Drop in the Excel sheet from dispatch, or add a bill by hand.'}
+          title={q
+            ? `Nothing matches “${q}”`
+            : scope === 'today' && otherDateBills.length > 0
+              ? `No bills dated today (${dateLabel(today)})`
+              : status === 'open'
+                ? 'Nothing left to collect'
+                : 'No bills yet — upload today’s batch to start'}
+          body={q
+            ? 'Check the spelling or clear the search.'
+            : scope === 'today' && otherDateBills.length > 0
+              ? `You have ${otherDateBills.length} ${otherDateBills.length === 1 ? 'bill' : 'bills'} on earlier dates (newest: ${dateLabel(otherDateBills[0].bill_date)}).`
+              : status === 'open'
+                ? 'Every bill on this list is closed. New ones will appear here.'
+                : 'Drop in the Excel sheet from dispatch, or add a bill by hand.'}
           action={q
             ? <Btn size="sm" onClick={() => setQ('')}>Clear search</Btn>
-            : <Link to="/field/upload"><Btn variant="primary" size="sm">Upload bills</Btn></Link>}
+            : scope === 'today' && otherDateBills.length > 0
+              ? <Btn variant="primary" size="sm" onClick={() => setScope('all')}>Show all dates</Btn>
+              : <Link to="/field/upload"><Btn variant="primary" size="sm">Upload bills</Btn></Link>}
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">

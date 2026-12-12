@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import pg from 'pg';
 import { userForToken } from './auth.js';
+import { pgConfig, resolvePgUrl } from './pgConfig.js';
 
 export const router = Router();
 
@@ -29,11 +30,8 @@ async function setupListeners() {
   // (port 6543, used for DATABASE_URL) cannot provide. Point the listener at
   // a session-mode connection: REALTIME_DATABASE_URL when set (Supabase
   // session pooler / direct), otherwise DATABASE_URL (plain local Postgres).
-  const listenerUrl = process.env.REALTIME_DATABASE_URL || process.env.DATABASE_URL;
-  const listener = new pg.Client({
-    connectionString: listenerUrl,
-    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-  });
+  const listenerUrl = process.env.REALTIME_DATABASE_URL || resolvePgUrl({ direct: true });
+  const listener = new pg.Client(pgConfig(listenerUrl));
 
   try {
     await listener.connect();
@@ -95,6 +93,17 @@ router.get('/', async (req, res) => {
     req.user = await userForToken(token);
   }
   if (!req.user) return res.status(401).json({ error: 'Sign in to connect to realtime.' });
+
+  // Serverless hosts (Vercel) have no persistent LISTEN connection and kill
+  // open streams at the function timeout. Tell the client cleanly so it
+  // doesn't loop reconnects against 30s timeouts.
+  if (process.env.VERCEL) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.write('event: disabled\ndata: {"reason":"serverless"}\n\n');
+    res.end();
+    return;
+  }
 
   // Prevent Helmet from adding security headers that break SSE
   res.setHeader('Content-Type', 'text/event-stream');

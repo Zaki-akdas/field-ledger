@@ -42,7 +42,7 @@ const JWT_TTL_S = Number(process.env.JWT_TTL_SECONDS || 7 * 24 * 60 * 60);
  */
 export function jwtSecret() {
   if (process.env.JWT_SECRET) return String(process.env.JWT_SECRET);
-  const base = [process.env.DATABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY]
+  const base = [process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL, process.env.SUPABASE_SERVICE_ROLE_KEY]
     .filter(Boolean)
     .join('|');
   if (!base) {

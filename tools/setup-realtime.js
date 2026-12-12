@@ -3,18 +3,16 @@
  * Run once: node tools/setup-realtime.js
  */
 import pg from 'pg';
+import { pgConfig, resolvePgUrl } from '../server/pgConfig.js';
 const { Client } = pg;
 
 // Credentials come from the environment — never commit connection strings.
-const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+const DB_URL = resolvePgUrl({ direct: true });
 if (!DB_URL) {
-  console.error('Set SUPABASE_DB_URL (or DATABASE_URL) to the PostgreSQL connection string.');
+  console.error('Set SUPABASE_DB_URL, DATABASE_URL, or POSTGRES_URL to the PostgreSQL connection string.');
   process.exit(1);
 }
-const c = new Client({
-  connectionString: DB_URL,
-  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-});
+const c = new Client(pgConfig(DB_URL));
 
 await c.connect();
 console.log('Connected to Supabase PostgreSQL\n');

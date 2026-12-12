@@ -22,7 +22,7 @@ const TIER_LABEL = {
  */
 export default function BankRecon() {
   useTitle('Bank reconciliation');
-  const toast = useToast();
+  const { push } = useToast();
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -51,7 +51,7 @@ export default function BankRecon() {
       const pre = {};
       for (const r of out.rows) if (r.matched && r.tier !== 'likely') pre[r.collection.id] = true;
       setTicked(pre);
-      toast(`Statement read: ${out.summary.credits} credits, ${out.summary.exact + out.summary.contains} UTR matches, ${out.summary.likely} to review.`, 'success');
+      push(`Statement read: ${out.summary.credits} credits, ${out.summary.exact + out.summary.contains} UTR matches, ${out.summary.likely} to review.`, 'success');
     } catch (e) {
       setError(e.message || 'Could not read that statement.');
     } finally {
@@ -74,10 +74,11 @@ export default function BankRecon() {
           tier: r.tier,
         }));
       const out = await api.post('/admin/bank/confirm', { file: preview.file, matches });
-      setDoneMsg(`${out.recorded} payment${out.recorded === 1 ? '' : 's'} verified against the bank.`);
+      const msg = `${out.recorded} payment${out.recorded === 1 ? '' : 's'} verified against the bank.`;
+      setDoneMsg(msg);
       setPreview(null);
       if (fileRef.current) fileRef.current.value = '';
-      toast(doneMsg || 'Recorded.', 'success');
+      push(msg, 'success');
     } catch (e) {
       setError(e.message || 'Could not record the matches.');
     } finally {
@@ -140,7 +141,7 @@ export default function BankRecon() {
           <div className="mt-3">
             <ResponsiveTable
               cols={[
-                col('Tick', (r) => (r.matched ? (
+                col('', (r) => (r.matched ? (
                   <input
                     type="checkbox"
                     aria-label={`Verify ${r.ref || 'row'}`}
@@ -148,11 +149,11 @@ export default function BankRecon() {
                     onChange={(e) => setTicked((t) => ({ ...t, [r.collection.id]: e.target.checked }))}
                     className="h-4 w-4"
                   />
-                ) : <span className="text-ink-faint">—</span>), null, 'top'),
-                col('Date', (r) => (r.date ? dateLabel(r.date) : '—'), null, 'top'),
+                ) : <span className="text-ink-faint">—</span>), 'center', 'grid', () => 'Tick'),
+                col('Date', (r) => (r.date ? dateLabel(r.date) : '—'), null, 'mid'),
                 col('Narration', (r) => (
                   <span className="block max-w-[220px] truncate" title={r.narration}>{r.narration || '—'}</span>
-                ), null, 'top'),
+                ), null, 'mid'),
                 col('UTR', (r) => r.ref || '—', null, 'top'),
                 col('Credit', (r) => <Money value={r.amount} />, 'right', 'grid'),
                 col('Match', (r) => (r.matched ? (
@@ -166,7 +167,7 @@ export default function BankRecon() {
                     <span className="num">{r.collection.invoice_no}</span>
                     <span className="block text-[11px] text-ink-faint">{r.collection.shop_name} · {r.collection.salesman_name}</span>
                   </span>
-                ) : '—'), null, 'grid'),
+                ) : '—')),
               ]}
               rows={preview.rows.map((r, i) => ({ key: i, ...r }))}
             />
@@ -181,12 +182,12 @@ export default function BankRecon() {
         {existing.data?.matches?.length ? (
           <ResponsiveTable
             cols={[
-              col('Verified', (m) => dateLabel(String(m.created_at).slice(0, 10)), null, 'top'),
+              col('Verified', (m) => dateLabel(String(m.created_at).slice(0, 10))),
               col('Invoice', (m) => <span className="num">{m.invoice_no}</span>, null, 'top'),
-              col('Shop', (m) => m.shop_name, null, 'top'),
-              col('Mode', (m) => m.mode, null, 'grid'),
-              col('UTR', (m) => m.ref_no || m.stmt_ref || '—', null, 'grid'),
-              col('Statement', (m) => <span className="block max-w-[180px] truncate" title={m.statement_file}>{m.statement_file}</span>, null, 'grid'),
+              col('Shop', (m) => m.shop_name, null, 'mid'),
+              col('Mode', (m) => m.mode),
+              col('UTR', (m) => m.ref_no || m.stmt_ref || '—'),
+              col('Statement', (m) => <span className="block max-w-[180px] truncate" title={m.statement_file}>{m.statement_file}</span>),
               col('Amount', (m) => <Money value={m.stmt_amount} />, 'right', 'grid'),
             ]}
             rows={existing.data.matches}

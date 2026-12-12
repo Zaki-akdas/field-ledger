@@ -136,7 +136,7 @@ const SIGN_TTL_SECONDS = Number(process.env.UPLOAD_SIGN_TTL || 60 * 60); // 1 ho
  */
 function signingSecret() {
   if (process.env.UPLOAD_SIGN_SECRET) return String(process.env.UPLOAD_SIGN_SECRET);
-  const base = [process.env.DATABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY]
+  const base = [process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL, process.env.SUPABASE_SERVICE_ROLE_KEY]
     .filter(Boolean)
     .join('|');
   // Same production posture as the JWT secret (server/auth.js): the

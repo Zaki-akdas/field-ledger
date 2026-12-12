@@ -24,6 +24,7 @@
 import net from 'node:net';
 import http from 'node:http';
 import { pool } from '../server/db.js';
+import { pgConfig } from '../server/pgConfig.js';
 import { app } from '../server/app.js';
 import { resetStatusCacheForTests } from '../server/status.js';
 // Keep in sync with server/status.js FAIL_BACKOFF_MS — the drill waits it
@@ -193,7 +194,7 @@ async function runMode(mode) {
   }
 }
 
-const origUrl = process.env.DATABASE_URL;
+const origUrl = pool.options.connectionString || pgConfig().connectionString;
 const modes = process.env.FAIL_MODE ? [process.env.FAIL_MODE] : ['refused', 'hang'];
 for (const mode of modes) await runMode(mode);
 

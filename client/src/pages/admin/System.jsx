@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi, useTitle } from '../../lib/hooks.js';
+import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { dateLabel, timeLabel } from '../../lib/format.js';
 import { Btn, cx, EmptyState, Loading, Pill } from '../../components/ui.jsx';
@@ -65,6 +66,7 @@ function CheckRow({ label, ok, value, detail }) {
 
 export default function System() {
   useTitle('System');
+  const { push } = useToast();
   const [status, setStatus] = useState(null);
   const [statusErr, setStatusErr] = useState(null);
   // Mirrors the sidebar health card: true only while a focus/online/visibility
@@ -155,6 +157,8 @@ export default function System() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (err) {
+      push(err?.message || 'Backup download failed.', 'error');
     } finally {
       setDownloading(null);
     }

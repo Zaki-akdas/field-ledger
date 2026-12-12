@@ -65,13 +65,13 @@ export default function FieldLayout() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [reload]);
 
-  const collected = data?.collected ?? 0;
-  // Today's overall book: expected is billed minus cancellations and shorts, so
-  // billed = expected + cancelled + short; outstanding = pending amount.
   const billed = (data?.expected ?? 0) + (data?.cancelled?.amount ?? 0) + (data?.short?.amount ?? 0);
-  const due = data?.pending?.amount ?? 0;
-  const pendingCount = (data?.bills?.pending || 0) + (data?.bills?.partial || 0);
+  const usingOpenRoute = Boolean(data && billed === 0 && (data.open_route?.bill_count > 0 || data.activity?.collected > 0));
+  const collected = usingOpenRoute ? (data?.activity?.collected ?? 0) : (data?.collected ?? 0);
+  const due = usingOpenRoute ? (data?.open_route?.amount ?? 0) : (data?.pending?.amount ?? 0);
+  const pendingCount = usingOpenRoute ? (data?.open_route?.count ?? 0) : ((data?.bills?.pending || 0) + (data?.bills?.partial || 0));
   const deliveredCount = data?.bills?.delivered ?? 0;
+  const openNavCount = data?.open_route?.count ?? ((data?.bills?.pending || 0) + (data?.bills?.partial || 0));
   // A subtle green tick once everything on today's book has come in — only
   // when there actually is a book (an empty day never shows it).
   const allCollected = billed > 0 && collected >= billed - 0.5;
@@ -131,7 +131,7 @@ export default function FieldLayout() {
             className="group min-w-0 block rounded-lg px-0.5 py-0.5 -ml-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:opacity-70"
           >
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">
-              Today · {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+              Today · {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}{usingOpenRoute ? ' · Open route' : ''}
             </p>
             <p className="num text-[22px] leading-tight font-medium">
               {loading && !data ? <span className="text-ink-faint text-base">…</span> : <Money value={collected} />}
@@ -155,7 +155,15 @@ export default function FieldLayout() {
               <span className="ml-2 text-[11.5px] font-sans font-normal text-ink-faint">collected</span>
             </p>
             <p className="num mt-0.5 text-[11.5px] leading-tight text-ink-soft flex flex-wrap gap-x-1">
-              {loading && !data ? '…' : (
+              {loading && !data ? '…' : usingOpenRoute ? (
+                <>
+                  <span><span className="font-medium text-ink">{data.open_route?.bill_count || 0}</span> active bills</span>
+                  <span aria-hidden>·</span>
+                  <span>due <span className="font-medium text-ink">₹{money(due)}</span></span>
+                  <span aria-hidden>·</span>
+                  <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> pending</span>
+                </>
+              ) : (
                 <>
                   <span>billed <span className="font-medium text-ink">₹{money(billed)}</span></span>
                   <span aria-hidden>·</span>
@@ -212,8 +220,8 @@ export default function FieldLayout() {
 
       {banner && (
         <div className={cx('border-b', banner.tone === 'settled' ? 'border-settled/25 bg-settled-tint' : 'border-attention/25 bg-attention-tint')}>
-          <div className="mx-auto flex max-w-[560px] items-center justify-between gap-3 px-4 py-2">
-            <p className={cx('text-[12.5px]', banner.tone === 'settled' ? 'text-settled-deep' : 'text-attention-deep')}>
+          <div className="mx-auto flex max-w-[560px] items-center justify-between gap-3 px-3 py-2 sm:px-4 lg:max-w-[760px]">
+            <p className={cx('min-w-0 text-[12.5px]', banner.tone === 'settled' ? 'text-settled-deep' : 'text-attention-deep')}>
               {banner.text}
               {syncState === 'syncing' && <Spinner className="ml-2" />}
             </p>
@@ -222,7 +230,7 @@ export default function FieldLayout() {
                 type="button"
                 onClick={flush}
                 disabled={flushing || !online}
-                className="rounded-md border border-attention/40 bg-surface px-2.5 py-1 text-[12px] font-medium text-attention-deep disabled:opacity-50"
+                className="shrink-0 rounded-md border border-attention/40 bg-surface px-2.5 py-1 text-[12px] font-medium text-attention-deep disabled:opacity-50"
               >
                 {online ? 'Sync now' : 'No signal'}
               </button>
@@ -234,7 +242,7 @@ export default function FieldLayout() {
       {/* overflow-x-clip: full-bleed strips (chip rows use -mx-4) must be able
           to extend to the screen edge without being able to widen the page —
           the strips scroll internally, the document never scrolls sideways. */}
-      <main key={location.pathname} className="anim-rise mx-auto max-w-[560px] overflow-x-clip px-3 pb-28 pt-3 sm:px-4 sm:pt-4 lg:max-w-[760px]">
+      <main key={location.pathname} className="anim-fade mx-auto max-w-[560px] overflow-x-clip px-3 pb-28 pt-3 sm:px-4 sm:pt-4 lg:max-w-[760px]">
         <Outlet context={{ pendingCount, summary: data, reloadSummary: reload }} />
       </main>
       {/* Bottom nav — fixed on every screen. Safe-area inset is handled once
@@ -257,9 +265,9 @@ export default function FieldLayout() {
                 <>
                   <span className={cx('relative flex items-center justify-center', isActive && 'text-settled')}>
                     <NavIcon path={item.icon} />
-                    {item.to === '/field/collect' && pendingCount > 0 && (
+                    {item.to === '/field/collect' && openNavCount > 0 && (
                       <span className="num absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-attention px-1 text-[10px] font-semibold text-white">
-                        {pendingCount}
+                        {openNavCount}
                       </span>
                     )
                   }

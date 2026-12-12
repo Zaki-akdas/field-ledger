@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useTitle, downloadTemplate, fileToCompressedDataUrl, newId } from '../../lib/hooks.js';
 import { useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
-import { todayISO, money } from '../../lib/format.js';
+import { todayISO, money, dateLabel } from '../../lib/format.js';
 import {
-  Btn, Card, ErrorNote, Field, Input, SectionTitle, Segmented, Spinner,
+  Btn, Card, ErrorNote, Field, Input, SectionTitle, Segmented, Select, Spinner,
 } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
 
@@ -20,6 +20,7 @@ export default function Upload() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [dragging, setDragging] = useState(false);
+  const [useFileDate, setUseFileDate] = useState(true);
 
   const [single, setSingle] = useState({
     invoice_no: '', shop_name: '', area: '', amount: '', bill_date: todayISO(), file: null,
@@ -33,7 +34,7 @@ export default function Upload() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const data = await api.upload(`/bills/upload?bill_date=${single.bill_date}`, fd);
+      const data = await api.upload(`/bills/upload?bill_date=${single.bill_date}&use_file_date=${useFileDate ? '1' : '0'}`, fd);
       setResult(data);
       push(`${data.created} ${data.created === 1 ? 'bill' : 'bills'} added — ₹${money(data.total_amount)} on the route.`, 'success');
     } catch (err) {
@@ -98,6 +99,20 @@ export default function Upload() {
 
       {mode === 'batch' ? (
         <>
+          <Card className="mb-3 p-3.5">
+            <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+              <Field label="Dates in sheet">
+                <Select value={useFileDate ? 'file' : 'route'} onChange={(e) => setUseFileDate(e.target.value === 'file')}>
+                  <option value="file">Use Date column from file</option>
+                  <option value="route">Book all onto route date</option>
+                </Select>
+              </Field>
+              <Field label="Route date">
+                <Input type="date" mono value={single.bill_date} onChange={(e) => setSingle({ ...single, bill_date: e.target.value })} />
+              </Field>
+            </div>
+          </Card>
+
           <div
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
@@ -124,17 +139,16 @@ export default function Upload() {
           </div>
 
           <div className="mt-4 rounded-xl border border-line bg-surface p-4">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-ink-faint">Columns we look for</p>
-            <p className="num mt-2 text-[13px] text-ink-soft">Invoice No · Customer · Area · Amount · Date</p>
+            <p className="text-[12.5px] font-medium uppercase tracking-wider text-ink-faint">Columns &amp; sheets we read</p>
+            <p className="num mt-2 text-[13px] text-ink-soft">Date · Invoice No / Order No · Party Name · Party Phone · Total Amount</p>
             <p className="mt-1.5 text-[12.5px] text-ink-faint">
-              Column order and header wording don’t matter — we match on the header text.
-              Drop a CO-SHIP PDF print-out and we read its rows directly.
+              Works with standard dispatch sheets, Vyapar <span className="font-medium text-ink-soft">Sale Report + Item Details</span> workbooks (items attach to each bill automatically), and CO-SHIP PDFs.
             </p>
           </div>
 
           {result && (
             <div className="mt-4">
-              <SectionTitle hint={`₹${money(result.total_amount)} added to the route`}>
+              <SectionTitle hint={`₹${money(result.total_amount)}${result.items_count ? ` · ${result.items_count} items` : ''} added to the route`}>
                 {result.created} {result.created === 1 ? 'bill' : 'bills'} added
               </SectionTitle>
               {result.skipped.length > 0 && (
@@ -142,27 +156,41 @@ export default function Upload() {
                   <p className="border-b border-line bg-attention-tint px-3.5 py-2 text-[12.5px] font-medium text-attention-deep">
                     {result.skipped.length} {result.skipped.length === 1 ? 'row needs' : 'rows need'} a look
                   </p>
-                  <table className="table-dense">
-                    <thead>
-                      <tr>
-                        <th>Row</th>
-                        <th>Invoice</th>
-                        <th>Why</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.skipped.slice(0, 30).map((s, i) => (
-                        <tr key={i}>
-                          <td className="num">{s.row}</td>
-                          <td className="num">{s.invoice_no || '—'}</td>
-                          <td className="text-ink-soft">{s.reason}</td>
+                  <div className="overflow-x-auto contain-scroll">
+                    <table className="table-dense">
+                      <thead>
+                        <tr>
+                          <th>Row</th>
+                          <th>Invoice</th>
+                          <th>Why</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {result.skipped.slice(0, 30).map((s, i) => (
+                          <tr key={i}>
+                            <td className="num">{s.row}</td>
+                            <td className="num">{s.invoice_no || '—'}</td>
+                            <td className="text-ink-soft">{s.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
-              <Btn className="mt-3" block onClick={() => navigate('/field/bills')}>Go to bills</Btn>
+              <Btn
+                className="mt-3"
+                block
+                onClick={() => {
+                  const today = todayISO();
+                  const hasToday = (result.bills || []).some((b) => b.bill_date === today);
+                  navigate('/field/bills', { state: { scope: hasToday || (result.bills || []).length === 0 ? 'today' : 'all' } });
+                }}
+              >
+                {(result.bills || []).length > 0 && !(result.bills || []).some((b) => b.bill_date === todayISO())
+                  ? `Go to bills (${dateLabel(result.bills[0].bill_date)})`
+                  : 'Go to bills'}
+              </Btn>
             </div>
           )}
         </>
@@ -177,7 +205,7 @@ export default function Upload() {
           <Field label="Area (optional)">
             <Input value={single.area} onChange={(e) => setSingle({ ...single, area: e.target.value })} placeholder="Vijay Nagar" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
             <Field label="Amount">
               <Input mono inputMode="decimal" value={single.amount} onChange={(e) => setSingle({ ...single, amount: e.target.value })} placeholder="0" />
             </Field>

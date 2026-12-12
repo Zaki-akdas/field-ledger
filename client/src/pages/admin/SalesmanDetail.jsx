@@ -91,7 +91,7 @@ export default function SalesmanDetail() {
             col('Shop', (b) => b.shop_name),
             col('Date', (b) => dateLabel(b.bill_date)),
             col('Actions', (b) => (
-              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                 <Btn size="sm" variant="ghost" aria-label={`Edit ${b.invoice_no}`} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>Edit</Btn>
                 <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" aria-label={`Delete ${b.invoice_no}`} onClick={(e) => { e.stopPropagation(); setDeleting(b); }}>Delete</Btn>
               </div>
@@ -106,7 +106,7 @@ export default function SalesmanDetail() {
             'aria-label': `Edit ${b.invoice_no}`,
             className: 'cursor-pointer',
           })}
-          cardProps={(b) => ({ onClick: () => setEditing(b), role: 'button', tabIndex: 0, 'aria-label': `Edit ${b.invoice_no}`, className: 'cursor-pointer anim-press' })}
+          cardProps={() => ({ className: 'cursor-pointer anim-press' })}
         />
       </div>
 

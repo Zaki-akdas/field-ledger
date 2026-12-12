@@ -172,7 +172,12 @@
     background: rgb(var(--color-surface) / 0.95);
     backdrop-filter: blur(8px);
     padding-bottom: max(env(safe-area-inset-bottom), 0px);
-    bottom: max(56px, calc(48px + env(safe-area-inset-bottom)));
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 1024px) {
+    .sticky-bar {
+      bottom: calc(78px + env(safe-area-inset-bottom));
+    }
   }
   /* Prevent text selection on interactive mobile elements */
   .no-select {
@@ -300,7 +305,7 @@
  */
 @keyframes fade-rise {
   from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
+  to   { opacity: 1; transform: none; }
 }
 @keyframes fade-in {
   from { opacity: 0; }
@@ -317,7 +322,7 @@
 
 @layer utilities {
   .anim-rise {
-    animation: fade-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fade-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   .anim-fade {
     animation: fade-in 0.3s ease-out both;

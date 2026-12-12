@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useAuth, useToast } from '../../lib/context.jsx';
 import { api, downloadExport, shareExport } from '../../lib/api.js';
-import { todayISO, money, MODE_LABEL, dateLabel } from '../../lib/format.js';
+import { todayISO, shiftISO, money, MODE_LABEL, dateLabel } from '../../lib/format.js';
 import { backLabel, originOf } from '../../lib/fieldBack.js';
 import {
   Btn, Card, ErrorNote, Field, KeyValue, Loading, Money, SectionTitle, Textarea, Variance,
@@ -26,6 +26,8 @@ export default function EndDay() {
   const { user } = useAuth();
   const { push } = useToast();
   const today = todayISO();
+  const [scope, setScope] = useState('today'); // 'today' | 'route'
+  const routeFrom = shiftISO(today, -6);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -33,7 +35,9 @@ export default function EndDay() {
   const [sharing, setSharing] = useState(false);
   const { data: sessionData, loading, reload: reloadSession } = useApi('/session/today');
   const { data: dash, reload } = useApi(`/me/dashboard?from=${today}&to=${today}`);
-  const billsRes = useApi(`/bills?date=${today}`);
+  const activeToday = scope === 'route';
+  const reportFrom = activeToday ? routeFrom : today;
+  const billsRes = useApi(activeToday ? `/bills?from=${routeFrom}&to=${today}` : `/bills?date=${today}`);
 
   const ended = Boolean(sessionData?.session?.ended_at);
 
@@ -68,7 +72,7 @@ export default function EndDay() {
   const runExport = async (format) => {
     setExporting(format);
     try {
-      const name = await downloadExport('collection', { from: today, to: today }, format);
+      const name = await downloadExport('collection', { from: reportFrom, to: today }, format);
       push(format === 'pdf' ? 'PDF ready — open it to print or share.' : `Excel file ready — ${name}`, 'success');
     } catch (err) {
       push(err.message, 'error');
@@ -114,7 +118,7 @@ export default function EndDay() {
   const shareReport = async () => {
     setSharing(true);
     try {
-      const how = await shareExport('collection', { from: today, to: today }, 'pdf');
+      const how = await shareExport('collection', { from: reportFrom, to: today }, 'pdf');
       push(how === 'shared' ? 'Report shared — send it to the office.' : 'PDF downloaded — email or WhatsApp it to the office.', 'success');
     } catch (err) {
       push(err.message, 'error');
@@ -211,6 +215,9 @@ export default function EndDay() {
             <KeyValue label="Less: short items" value={`−₹${money(dash.short.amount)}`} tone={dash.short.amount ? 'text-attention' : 'text-ink-faint'} />
             <KeyValue label="Expected" value={`₹${money(dash.expected)}`} tone="text-ink font-semibold" />
             <KeyValue label="Collected" value={`₹${money(dash.collected)}`} tone="text-settled" />
+            {dash.bill_count === 0 && dash.activity?.collected > 0 && (
+              <KeyValue label="Collected today (earlier bills)" value={`₹${money(dash.activity.collected)}`} tone="text-settled font-semibold" />
+            )}
             <KeyValue label="Variance" value={<Variance value={dash.variance} />} />
           </dl>
         </Card>
@@ -220,7 +227,7 @@ export default function EndDay() {
           print or export in the same format the office files. */}
       <div className="mt-5">
         <SectionTitle
-          hint={`${dateLabel(today)} · ${register.count} ${register.count === 1 ? 'bill' : 'bills'}${register.cancelled ? ` · ${register.cancelled} cancelled excluded` : ''}`}
+          hint={`${activeToday ? `${dateLabel(routeFrom)} – ${dateLabel(today)}` : dateLabel(today)} · ${register.count} ${register.count === 1 ? 'bill' : 'bills'}${register.cancelled ? ` · ${register.cancelled} cancelled excluded` : ''}`}
         >
           Day's collection report
         </SectionTitle>
@@ -255,7 +262,16 @@ export default function EndDay() {
         ) : (
           <Card className="p-6 text-center">
             <p className="text-[14px] font-medium">No bills on today's book.</p>
-            <p className="mt-1 text-[13px] text-ink-faint">Upload today's invoices from “Add bills” to see your register here.</p>
+            <p className="mt-1 text-[13px] text-ink-faint">
+              {dash.open_route?.bill_count > 0
+                ? `You have ${dash.open_route.bill_count} bills from earlier dates (${dash.open_route.count} open).`
+                : 'Upload today\'s invoices from “Add bills” to see your register here.'}
+            </p>
+            {dash.open_route?.bill_count > 0 && (
+              <div className="mt-3 flex justify-center">
+                <Btn size="sm" variant="primary" onClick={() => setScope('route')}>Show last 7 days register</Btn>
+              </div>
+            )}
           </Card>
         )}
       </div>
@@ -267,19 +283,20 @@ export default function EndDay() {
           {['online', 'cheque', 'credit_note'].map((m) => (
             <div key={m}>
               <p className="text-[11px] uppercase tracking-wider text-ink-faint">{MODE_LABEL[m]}</p>
-              <p className="num text-[13.5px]">₹{money(dash.by_mode[m])}</p>
+              <p className="num text-[13.5px]">₹{money(dash.bill_count === 0 && dash.activity ? dash.activity.by_mode[m] : dash.by_mode[m])}</p>
             </div>
           ))}
         </div>
       </Card>
 
-      {dash.pending.count > 0 && (
+      {(dash.pending.count > 0 || (dash.bill_count === 0 && (dash.open_route?.count || 0) > 0)) && (
         <div className="mt-4 rounded-xl border border-attention/35 bg-attention-tint p-4">
           <p className="text-[13.5px] font-medium text-attention-deep">
-            <span className="num">{dash.pending.count}</span> {dash.pending.count === 1 ? 'bill is' : 'bills are'} still open
+            <span className="num">{dash.pending.count > 0 ? dash.pending.count : dash.open_route.count}</span>{' '}
+            {(dash.pending.count > 0 ? dash.pending.count : dash.open_route.count) === 1 ? 'bill is' : 'bills are'} still open
           </p>
           <p className="mt-0.5 text-[13px] text-ink">
-            <Money value={dash.pending.amount} className="font-medium" /> outstanding. They stay on your route tomorrow
+            <Money value={dash.pending.count > 0 ? dash.pending.amount : dash.open_route.amount} className="font-medium" /> outstanding. They stay on your route tomorrow
             — the office sees them as variance for today.
           </p>
           <Link to="/field/collect" replace className="mt-3 inline-block text-[13.5px] font-medium text-attention-deep underline">

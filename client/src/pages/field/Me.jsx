@@ -110,6 +110,24 @@ export default function Me() {
         <ErrorNote>{(error || billsRes.error).message}</ErrorNote>
       ) : data && (
         <>
+          {days === '0' && data.bill_count === 0 && (data.open_route?.bill_count > 0 || data.activity?.collected > 0) && (
+            <Card className="mb-4 border-attention/35 bg-attention-tint p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold text-attention-deep">
+                    {data.activity?.collected > 0
+                      ? `${rupees(data.activity.collected)} collected today on earlier bills`
+                      : `${data.open_route.bill_count} active bills on earlier dates`}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-ink-soft">
+                    No bills are dated {dateLabel(today)}. {data.open_route?.count || 0} open bills ({rupees(data.open_route?.amount || 0)} due).
+                  </p>
+                </div>
+                <Btn size="sm" variant="primary" onClick={() => setDays('6')}>Show 7 days</Btn>
+              </div>
+            </Card>
+          )}
+
           <Card className="p-4">
             <div className="flex items-end justify-between">
               <div>
@@ -173,7 +191,11 @@ export default function Me() {
             {billRows.length === 0 ? (
               <Card className="p-5 text-center">
                 <p className="text-[14px] font-medium">No bills in this period.</p>
-                <p className="mt-1 text-[13px] text-ink-faint">Upload a batch from “Add bills” to see the invoice-wise statement here.</p>
+                <p className="mt-1 text-[13px] text-ink-faint">
+                  {days === '0' && data.open_route?.bill_count > 0
+                    ? `Your ${data.open_route.bill_count} active bills are dated earlier — tap “Show 7 days” above to view them here.`
+                    : 'Upload a batch from “Add bills” to see the invoice-wise statement here.'}
+                </p>
               </Card>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-line bg-surface">

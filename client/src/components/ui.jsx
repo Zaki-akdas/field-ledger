@@ -484,6 +484,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
   const rest = cols.filter((c) => !isSpawn(c));
   const keyOf = (r, i) => (r && (r.id ?? r.key)) ?? i;
   const stackCls = cx('stagger space-y-2.5 md:hidden', className);
+  const { className: wrapClassName, ...restTableWrapProps } = tableWrapProps || {};
 
   const CardRow = ({ r, i }) => {
     // Grid stats with no label (row checkboxes) sit inline beside the primary
@@ -502,15 +503,15 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
           ))}
           <div className="min-w-0 flex-1">
             {primary && <div className="min-w-0">{primary.cell(r, i)}</div>}
-            {mids.map((c) => (
-              <div key={c.label} className="mt-1 min-w-0 text-[12px] text-ink-soft">{c.cell(r, i)}</div>
+            {mids.map((c, mi) => (
+              <div key={c.label || `mid-${mi}`} className="mt-1 min-w-0 text-[12px] text-ink-soft">{c.cell(r, i)}</div>
             ))}
           </div>
         </div>
         {labelledStats.length > 0 && (
-          <div className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-1">
-            {labelledStats.map((c) => (
-              <div key={c.label}>
+          <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 sm:gap-x-5">
+            {labelledStats.map((c, si) => (
+              <div key={c.label || `stat-${si}`}>
                 <p className="text-[10.5px] uppercase tracking-wider text-ink-faint">{c.label}</p>
                 <div className="num text-right text-[13px]">{c.cell(r, i)}</div>
               </div>
@@ -519,13 +520,20 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
         )}
       </div>
       {rest.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2.5">
-          {rest.map((c) => {
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5">
+          {rest.map((c, ri) => {
             const cell = c.cell(r, i);
             // Skip placeholder chips so cards stay tight when a field is empty.
             if (cell == null || cell === '—' || cell === '') return null;
+            if (c.label === 'Actions') {
+              return (
+                <div key={`act-${ri}`} className="w-full pt-1">
+                  {cell}
+                </div>
+              );
+            }
             return (
-              <span key={c.label} className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft">
+              <span key={c.label || `rest-${ri}`} className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft">
                 <span className="shrink-0 text-ink-faint">{c.label}</span>
                 <span className="min-w-0 truncate">{cell}</span>
               </span>
@@ -550,14 +558,14 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
         {footer && <div className="pt-1">{footer}</div>}
       </div>
       {/* md+: the table. */}
-      <TableWrap className={cx(tableWrapProps?.className, 'hidden md:block')} {...tableWrapProps}>
+      <TableWrap {...restTableWrapProps} className={cx('hidden md:block', wrapClassName)}>
         <thead>
-          <tr>{cols.map((c) => <Th key={c.label} align={c.align}>{c.header ? c.header() : c.label}</Th>)}</tr>
+          <tr>{cols.map((c, ci) => <Th key={c.label || `th-${ci}`} align={c.align}>{c.header ? c.header() : c.label}</Th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={keyOf(r, i)} {...(rowProps ? rowProps(r, i) : {})}>
-              {cols.map((c) => <Td key={c.label} align={c.align}>{c.cell(r, i)}</Td>)}
+              {cols.map((c, ci) => <Td key={c.label || `td-${ci}`} align={c.align}>{c.cell(r, i)}</Td>)}
             </tr>
           ))}
           {rows.length === 0 && (

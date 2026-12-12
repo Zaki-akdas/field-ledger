@@ -108,6 +108,7 @@ async function main() {
   }
   if (supabase) {
     const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'field-ledger';
+    await supabase.storage.createBucket(bucket, { public: false }).catch(() => {});
     const { error } = await supabase.storage.from(bucket).upload(`backups/${name}`, body, {
       contentType: 'application/zip', upsert: false,
     });
@@ -138,4 +139,8 @@ async function main() {
 
 main()
   .then(() => process.exit(0))
-  .catch((err) => { console.error('[backup] failed:', err.message); process.exit(1); });
+  .catch(async (err) => {
+    console.error('[backup] failed:', err.message);
+    await pool.end().catch(() => {});
+    process.exit(1);
+  });

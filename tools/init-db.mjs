@@ -11,20 +11,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrateAmountColumns } from './migrate-amounts-numeric.mjs';
+import { pgConfig, resolvePgUrl } from '../server/pgConfig.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaPath = path.join(__dirname, '..', 'server', 'schema.sql');
 
-const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+const DB_URL = resolvePgUrl({ direct: true });
 if (!DB_URL) {
-  console.error('[init-db] Set SUPABASE_DB_URL (or DATABASE_URL) to the PostgreSQL connection string.');
+  console.error('[init-db] Set SUPABASE_DB_URL, DATABASE_URL, or POSTGRES_URL to the PostgreSQL connection string.');
   process.exit(1);
 }
 
-const client = new pg.Client({
-  connectionString: DB_URL,
-  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-});
+const client = new pg.Client(pgConfig(DB_URL));
 
 await client.connect();
 console.log('[init-db] Connected — applying ' + path.relative(path.join(__dirname, '..'), schemaPath));

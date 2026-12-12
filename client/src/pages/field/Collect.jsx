@@ -99,16 +99,24 @@ export default function Collect() {
     push(`Usual here: ${pct}% cash · ${100 - pct}% online — filled it in.`, 'success');
   }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, push]);
 
-  const cashTotal = useMemo(() => totalOf(counts), [counts]);
+  const hasCash = modes.includes('cash');
+  const hasOnline = modes.includes('online');
+  const hasCheque = modes.includes('cheque');
+  const hasCredit = modes.includes('credit_note');
+
+  const cashTotal = useMemo(() => (hasCash ? totalOf(counts) : 0), [hasCash, counts]);
   const total = useMemo(
-    () => cashTotal + (Number(online_.amount) || 0) + (Number(cheque.amount) || 0) + (Number(credit.amount) || 0),
-    [cashTotal, online_, cheque, credit],
+    () => cashTotal
+      + (hasOnline ? Number(online_.amount) || 0 : 0)
+      + (hasCheque ? Number(cheque.amount) || 0 : 0)
+      + (hasCredit ? Number(credit.amount) || 0 : 0),
+    [cashTotal, hasOnline, hasCheque, hasCredit, online_, cheque, credit],
   );
 
   // Custom split at the chosen ratio: whatever the other modes haven't
   // covered is divided cash/online. The odd rupee goes to cash — notes and
   // coins absorb it more naturally than a bank transfer.
-  const otherTotal = (Number(cheque.amount) || 0) + (Number(credit.amount) || 0);
+  const otherTotal = (hasCheque ? Number(cheque.amount) || 0 : 0) + (hasCredit ? Number(credit.amount) || 0 : 0);
   const restOutstanding = Math.max(0, outstanding - otherTotal);
   const pct = ratio ?? 50;
   const cashShare = Math.ceil((restOutstanding * pct) / 100);
@@ -145,7 +153,7 @@ export default function Collect() {
     setBusy(true);
     try {
       const entries = [];
-      if (cashTotal > 0) {
+      if (hasCash && cashTotal > 0) {
         entries.push({
           mode: 'cash',
           amount: cashTotal,
@@ -154,16 +162,16 @@ export default function Collect() {
             .map(([denom, count]) => ({ denom: Number(denom), count: Number(count) })),
         });
       }
-      if ((Number(online_.amount) || 0) > 0) {
+      if (hasOnline && (Number(online_.amount) || 0) > 0) {
         entries.push({ mode: 'online', amount: Number(online_.amount), ref_no: online_.ref_no.trim(), note: online_.note.trim(), ...(await attach(online_.file, online)) });
       }
-      if ((Number(cheque.amount) || 0) > 0) {
+      if (hasCheque && (Number(cheque.amount) || 0) > 0) {
         entries.push({
           mode: 'cheque', amount: Number(cheque.amount), ref_no: cheque.ref_no.trim(),
           bank: cheque.bank, cheque_date: cheque.cheque_date || null, ...(await attach(cheque.file, online)),
         });
       }
-      if ((Number(credit.amount) || 0) > 0) {
+      if (hasCredit && (Number(credit.amount) || 0) > 0) {
         entries.push({ mode: 'credit_note', amount: Number(credit.amount), ref_no: credit.ref_no.trim(), note: credit.note });
       }
 

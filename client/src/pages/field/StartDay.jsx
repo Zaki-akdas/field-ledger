@@ -28,6 +28,8 @@ export default function StartDay() {
   const [error, setError] = useState(null);
   const { data: sessionData, loading, reload } = useApi('/session/today');
   const { data: dash, reload: reloadDash } = useApi(`/me/dashboard?from=${today}&to=${today}`);
+  const allBillsRes = useApi(!loading && (!sessionData?.baseline || sessionData.baseline.bill_count === 0) ? '/bills' : null);
+  const openOlder = (allBillsRes.data?.bills || []).filter((b) => b.status === 'pending' || b.status === 'partial');
 
   const session = sessionData?.session;
   const baseline = sessionData?.baseline;
@@ -84,9 +86,16 @@ export default function StartDay() {
         ) : (
           <div className="mt-3">
             <EmptyState
-              title="No bills yet — upload today’s batch to start"
-              body="Drop in the Excel sheet from dispatch, or add a bill by hand."
-              action={<Link to="/field/upload"><Btn variant="primary" size="sm">Upload bills</Btn></Link>}
+              title={openOlder.length > 0 ? 'No bills dated today' : 'No bills yet — upload today’s batch to start'}
+              body={openOlder.length > 0
+                ? `You have ${openOlder.length} open ${openOlder.length === 1 ? 'bill' : 'bills'} from earlier dates ready to collect.`
+                : 'Drop in the Excel sheet from dispatch, or add a bill by hand.'}
+              action={openOlder.length > 0 ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to="/field/collect"><Btn variant="primary" size="sm">Open {openOlder.length} to collect</Btn></Link>
+                  <Link to="/field/upload"><Btn size="sm">Upload today’s batch</Btn></Link>
+                </div>
+              ) : <Link to="/field/upload"><Btn variant="primary" size="sm">Upload bills</Btn></Link>}
             />
           </div>
         )}

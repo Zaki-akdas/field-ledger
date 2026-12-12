@@ -104,7 +104,7 @@ export default function CollectionReport() {
               <div className="stagger space-y-2.5">
                 {g.rows.map((b) => <BillCard key={b.id} b={b} />)}
               </div>
-              <div className="mt-2.5 flex items-center justify-between rounded-xl border border-line bg-paper/60 px-3.5 py-2.5 text-[12.5px]">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-paper/60 px-3.5 py-2.5 text-[12.5px]">
                 <span className="font-semibold">Day total</span>
                 <span className="num">
                   <Money value={g.amount} />
@@ -114,7 +114,7 @@ export default function CollectionReport() {
               </div>
             </div>
           ))}
-          <div className="flex items-center justify-between rounded-xl border-2 border-ink bg-surface px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border-2 border-ink bg-surface px-3.5 py-3">
             <span className="text-[13.5px] font-semibold">Grand total · {view.count} bills</span>
             <span className="num text-[13.5px] font-semibold">
               <Money value={view.billed} />

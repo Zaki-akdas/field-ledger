@@ -60,6 +60,21 @@ CREATE TABLE IF NOT EXISTS bills (
   created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
 );
 
+CREATE TABLE IF NOT EXISTS bill_items (
+  id SERIAL PRIMARY KEY,
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  item_name TEXT NOT NULL,
+  item_code TEXT,
+  qty REAL NOT NULL DEFAULT 1,
+  unit TEXT,
+  unit_price REAL NOT NULL DEFAULT 0,
+  tax_percent REAL NOT NULL DEFAULT 0,
+  tax_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_bill_items_bill ON bill_items(bill_id);
+
 CREATE TABLE IF NOT EXISTS collections (
   id SERIAL PRIMARY KEY,
   bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,

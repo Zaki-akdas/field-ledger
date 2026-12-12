@@ -509,7 +509,7 @@ export default function AdminLayout() {
             </div>
           </header>
 
-          <main key={location.pathname} className="anim-rise px-3 py-4 sm:px-4 sm:py-5 lg:px-7 lg:py-6">
+          <main key={location.pathname} className="anim-fade px-3 py-4 sm:px-4 sm:py-5 lg:px-7 lg:py-6">
             <Outlet />
           </main>
         </div>

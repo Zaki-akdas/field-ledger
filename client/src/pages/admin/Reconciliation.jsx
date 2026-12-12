@@ -98,7 +98,9 @@ export default function Reconciliation() {
               // not as a pill-shaped div that read as a clickable button.
               <div className="grid grid-cols-[1fr_auto_auto_auto] items-baseline gap-x-3 rounded-xl border border-line bg-paper/60 px-3.5 py-2">
                 <span className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">Total</span>
-                <span className="num text-right text-[13.5px] font-medium">{Object.values(r.by_mode).reduce((a, b) => a + b, 0).toLocaleString('en-IN')} entries</span>
+                <span className="num text-right text-[13.5px] font-medium">
+                  {(r.mode_entries || []).reduce((a, x) => a + (x.entries || 0), 0).toLocaleString('en-IN')} entries
+                </span>
                 <span className="num text-right text-[13.5px] font-medium"><Money value={r.actual} /></span>
                 <span className="text-right text-[12.5px] text-ink-faint">100%</span>
               </div>

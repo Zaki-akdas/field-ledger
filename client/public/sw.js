@@ -17,7 +17,7 @@
  * takes over on next load (skipWaiting) and the page is told via message
  * 'sw:updated' — the app shows a "reload to update" toast.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `fl-shell-${VERSION}`;
 const ASSET_CACHE = `fl-assets-${VERSION}`;
 const API_CACHE = `fl-api-${VERSION}`;
@@ -216,9 +216,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Field read API: stale-while-revalidate — instant offline, fresh online.
+  // Field read API: network-first so online DB updates show at once; cached
+  // copy answers only when offline or on network failure.
   if (FIELD_READ_API.some((re) => re.test(url.pathname + url.search))) {
-    event.respondWith(staleWhileRevalidate(event, req, API_CACHE));
+    event.respondWith(networkFirstApi(req, API_CACHE));
     return;
   }
 
@@ -240,24 +241,16 @@ async function cacheFirst(req, cacheName) {
   return res;
 }
 
-async function staleWhileRevalidate(event, req, cacheName) {
+async function networkFirstApi(req, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(req);
-  // Refresh in the background; waitUntil keeps the worker alive for the put
-  // (a fire-and-forget put can be killed the moment respondWith settles).
-  event.waitUntil((async () => {
-    try {
-      const res = await fetch(req);
-      if (res.ok) await cache.put(req, res.clone());
-    } catch { /* offline: cached copy is the answer */ }
-  })());
-  if (cached) return cached;
   try {
     const res = await fetch(req);
+    if (res.status >= 500) throw new Error(`api ${res.status}`);
     if (res.ok) await cache.put(req, res.clone());
     return res;
   } catch {
-    return offlineJson();
+    const cached = await cache.match(req);
+    return cached || offlineJson();
   }
 }
 

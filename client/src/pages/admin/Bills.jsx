@@ -187,7 +187,7 @@ export default function Bills() {
             col('Invoice', (b) => b.invoice_no, null, 'top'),
             col('Status', (b) => <Pill tone={TONE[b.status]}>{STATUS_LABEL[b.status]}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
-            col('Balance', (b) => <Money value={b.amount - b.short_amount - b.collected_amount} />, 'right', 'grid'),
+            col('Balance', (b) => <Money value={b.cancelled_at ? 0 : Math.max(0, b.amount - b.short_amount - b.collected_amount)} />, 'right', 'grid'),
             col('Shop', (b) => b.shop_name),
             col('Salesman', (b) => <span><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>),
             col('Date', (b) => dateLabel(b.bill_date)),

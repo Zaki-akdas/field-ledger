@@ -24,6 +24,17 @@ function broadcast(event, data) {
 /** Set up PostgreSQL LISTEN for each table we care about. */
 const TABLES = ['collections', 'bills', 'cancellations', 'short_items'];
 let reconnectDelay = 1000;
+let reconnectTimer = null;
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  const delay = reconnectDelay;
+  reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    setupListeners();
+  }, delay);
+}
 
 async function setupListeners() {
   // LISTEN requires a long-lived session, which the transaction-mode pooler
@@ -32,6 +43,7 @@ async function setupListeners() {
   // session pooler / direct), otherwise DATABASE_URL (plain local Postgres).
   const listenerUrl = process.env.REALTIME_DATABASE_URL || resolvePgUrl({ direct: true });
   const listener = new pg.Client(pgConfig(listenerUrl));
+  let closed = false;
 
   try {
     await listener.connect();
@@ -58,23 +70,22 @@ async function setupListeners() {
 
     listener.on('error', (err) => {
       console.error('[realtime] Listener error:', err.message);
-      listener.end().catch(() => {});
-      const delay = reconnectDelay;
-      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
-      setTimeout(setupListeners, delay);
+      if (!closed) {
+        closed = true;
+        listener.end().catch(() => {});
+      }
+      scheduleReconnect();
     });
 
     listener.on('end', () => {
       console.log('[realtime] Listener disconnected — reconnecting…');
-      const delay = reconnectDelay;
-      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
-      setTimeout(setupListeners, delay);
+      closed = true;
+      scheduleReconnect();
     });
   } catch (err) {
     console.error('[realtime] Failed to connect listener:', err.message);
-    const delay = reconnectDelay;
-    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
-    setTimeout(setupListeners, delay);
+    listener.end().catch(() => {});
+    scheduleReconnect();
   }
 }
 
@@ -86,13 +97,14 @@ if (!process.env.VERCEL) {
 }
 
 /** GET /api/realtime — SSE stream. */
-router.get('/', async (req, res) => {
-  // Auth via query param (EventSource can't send headers)
-  const token = req.query.token;
-  if (token) {
-    req.user = await userForToken(token);
-  }
-  if (!req.user) return res.status(401).json({ error: 'Sign in to connect to realtime.' });
+router.get('/', async (req, res, next) => {
+  try {
+    // Auth via query param (EventSource can't send headers)
+    const token = req.query.token;
+    if (token) {
+      req.user = await userForToken(token);
+    }
+    if (!req.user) return res.status(401).json({ error: 'Sign in to connect to realtime.' });
 
   // Serverless hosts (Vercel) have no persistent LISTEN connection and kill
   // open streams at the function timeout. Tell the client cleanly so it
@@ -123,11 +135,14 @@ router.get('/', async (req, res) => {
     res.write(': heartbeat\n\n');
   }, 30000);
 
-  req.on('close', () => {
-    clients.delete(res);
-    clearInterval(heartbeat);
-    console.log(`[realtime] Client disconnected (${clients.size} total)`);
-  });
+    req.on('close', () => {
+      clients.delete(res);
+      clearInterval(heartbeat);
+      console.log(`[realtime] Client disconnected (${clients.size} total)`);
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export { broadcast };

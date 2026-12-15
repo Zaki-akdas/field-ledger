@@ -73,7 +73,7 @@ async function setRlsContext(client, user) {
  */
 async function ensureRequestClient(user = null) {
   const ctx = requestStore.getStore();
-  if (!ctx) return null;
+  if (!ctx || ctx.done) return null;
   if (ctx.client) return ctx.client;
   const actor = user || ctx.user || null;
   if (!actor) return null;
@@ -88,11 +88,16 @@ async function ensureRequestClient(user = null) {
         ctx.begin = null;
         throw err;
       }
+      if (ctx.done) {
+        try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+        client.release();
+        return;
+      }
       ctx.client = client;
     })();
   }
   await ctx.begin;
-  return ctx.client;
+  return ctx.done ? null : ctx.client;
 }
 
 /**
@@ -104,6 +109,9 @@ export async function finalizeRequest(forceRollback = false) {
   const ctx = requestStore.getStore();
   if (!ctx || ctx.done) return;
   ctx.done = true;
+  if (ctx.begin && !ctx.client) {
+    try { await ctx.begin; } catch { /* connect/begin failed */ }
+  }
   const client = ctx.client;
   ctx.client = null;
   if (!client) return;
@@ -228,6 +236,8 @@ export async function billRows({ from, to, salesmanId } = {}) {
 }
 
 export async function billRow(id) {
+  const billId = Number(id);
+  if (!Number.isInteger(billId) || billId <= 0) return null;
   const row = await q1(`
     SELECT b.*,
       s.name AS shop_name, s.area AS shop_area, s.owner_name AS shop_owner, s.phone AS shop_phone,
@@ -238,7 +248,7 @@ export async function billRow(id) {
     FROM bills b
     JOIN shops s ON s.id = b.shop_id
     JOIN users u ON u.id = b.salesman_id
-    WHERE b.id = $1`, [id]);
+    WHERE b.id = $1`, [billId]);
   return row ? mapBill(row) : null;
 }
 

@@ -11,26 +11,62 @@ export function useAuth() { return useContext(AuthContext); }
 export function useToast() { return useContext(ToastContext); }
 export function useSync() { return useContext(SyncContext); }
 
+const USER_CACHE_KEY = 'field-ledger:user';
+
+function readCachedUser() {
+  try {
+    const raw = localStorage.getItem(USER_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user) {
+  try {
+    if (user) localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_CACHE_KEY);
+  } catch { /* ignore storage quota */ }
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUserState] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const setUser = useCallback((u) => {
+    setUserState((prev) => {
+      const next = typeof u === 'function' ? u(prev) : u;
+      writeCachedUser(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    if (!getToken()) { setLoading(false); return; }
+    if (!getToken()) { writeCachedUser(null); setLoading(false); return; }
     api.get('/auth/me')
       .then((d) => { if (alive) setUser(d.user); })
-      .catch(() => setToken(null))
+      .catch((err) => {
+        if (!alive) return;
+        // Keep the session when offline so the PWA continues working from
+        // cache and Background Sync still has its token when signal returns.
+        if (err?.offline) {
+          const cached = readCachedUser();
+          if (cached) { setUserState(cached); return; }
+        }
+        setToken(null);
+        setUser(null);
+      })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [setUser]);
 
   const login = useCallback(async (code, password) => {
     const data = await api.post('/auth/login', { code, password });
     setToken(data.token);
     setUser({ ...data.user, must_change_password: data.must_change_password });
     return data.user;
-  }, []);
+  }, [setUser]);
 
   // Self-signup mirrors login(): the server creates the salesman account and
   // returns a live session, which lands in the same token/user state.
@@ -39,13 +75,13 @@ export function AuthProvider({ children }) {
     setToken(data.token);
     setUser(data.user);
     return data.user;
-  }, []);
+  }, [setUser]);
 
   const logout = useCallback(async () => {
     try { await api.post('/auth/logout', {}); } catch { /* ignore */ }
     setToken(null);
     setUser(null);
-  }, []);
+  }, [setUser]);
 
   // Step-up authentication before a sensitive action (purge, factory reset):
   // the server verifies the password NOW and mints a fresh session, so the
@@ -56,15 +92,15 @@ export function AuthProvider({ children }) {
     setToken(data.token);
     setUser(data.user);
     return data.user;
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     const onUnauthorized = () => setUser(null);
     window.addEventListener('field-ledger:unauthorized', onUnauthorized);
     return () => window.removeEventListener('field-ledger:unauthorized', onUnauthorized);
-  }, []);
+  }, [setUser]);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout, reauth, setUser }), [user, loading, login, register, logout, reauth]);
+  const value = useMemo(() => ({ user, loading, login, register, logout, reauth, setUser }), [user, loading, login, register, logout, reauth, setUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

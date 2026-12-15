@@ -56,6 +56,9 @@ function useUnreadErrors(onErrorsPage) {
           localStorage.setItem(ERRORS_SEEN_KEY, String(d.latestId));
           setUnread(0);
         } else {
+          if (seen < 0 && d?.latestId != null) {
+            localStorage.setItem(ERRORS_SEEN_KEY, String(d.latestId));
+          }
           setUnread(d.count);
         }
       } catch { /* badge is best-effort */ }
@@ -150,7 +153,11 @@ function HealthDot({ ok, label, detail }) {
 function SystemHealth({ health, refreshing, compact = false }) {
   if (!health?.checks) return null;
   const { database, storage, backup } = health.checks;
-  const problems = [database, storage].filter((c) => c && !c.ok).length + (backup?.stale ? 1 : 0);
+  const backupOk = Boolean(backup?.ok && !backup.stale);
+  const backupDetail = backup?.age_hours != null
+    ? `${backup.age_hours}h old${backup.stale ? ' — stale' : ''}`
+    : (backup?.error || 'none');
+  const problems = [database, storage].filter((c) => c && !c.ok).length + (backup && !backupOk ? 1 : 0);
 
   // Compact (mobile header strip): dots + summary only. The full DB/Storage/
   // Backup detail block has a natural min-width the 320px header can't give
@@ -166,7 +173,7 @@ function SystemHealth({ health, refreshing, compact = false }) {
         <div className="flex min-w-0 items-center gap-1">
           <HealthDot ok={database?.ok} label="Database" detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
           <HealthDot ok={storage?.ok} label="Storage" detail={storage?.error || storage?.detail} />
-          <HealthDot ok={!backup?.stale} label="Backup" detail={backup ? `${backup.age_hours}h old${backup.stale ? ' — stale' : ''}` : backup?.error} />
+          <HealthDot ok={backupOk} label="Backup" detail={backupDetail} />
           <Link
             to="/admin/system"
             className={cx('num truncate text-[12px] leading-none font-medium hover:underline', problems > 0 ? 'text-attention-deep' : 'text-settled')}
@@ -196,7 +203,7 @@ function SystemHealth({ health, refreshing, compact = false }) {
       <div className="flex items-center gap-1.5">
         <HealthDot ok={database?.ok} label="Database" detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
         <HealthDot ok={storage?.ok} label="Storage" detail={storage?.error || storage?.detail} />
-        <HealthDot ok={!backup?.stale} label="Backup" detail={backup ? `${backup.age_hours}h old${backup.stale ? ' — stale' : ''}` : backup?.error} />
+        <HealthDot ok={backupOk} label="Backup" detail={backupDetail} />
         {/* 12px floor for body-size text (usability audit #2). Links to the
             System page, where the drill-down detail lives. */}
         <Link
@@ -230,10 +237,8 @@ function SystemHealth({ health, refreshing, compact = false }) {
         </div>
         <div className="mt-1 flex items-center justify-between gap-2">
           <span>Backup</span>
-          <span className={cx(backup && !backup.stale ? 'text-ink-soft' : 'text-attention-deep font-semibold')}>
-            {backup
-              ? `${backup.age_hours}h old${backup.stale ? ' — stale' : ''}`
-              : (backup?.error || 'none')}
+          <span className={cx(backupOk ? 'text-ink-soft' : 'text-attention-deep font-semibold')}>
+            {backupDetail}
           </span>
         </div>
       </div>

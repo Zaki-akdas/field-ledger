@@ -118,6 +118,7 @@ app.use('/api/errors', apiLimiter, errorsRouter);
 // inside the handler (see loginThrottle.js), this middleware is just the
 // per-IP attempt ceiling for runaway scripts.
 app.use('/api/auth/login', loginAttemptLimiter);
+app.use('/api/auth/register', loginAttemptLimiter);
 app.use('/api/auth', authRouter);
 app.use('/api', apiLimiter, fieldRouter);
 app.use('/api/admin', apiLimiter, adminRouter);

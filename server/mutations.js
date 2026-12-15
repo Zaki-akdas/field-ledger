@@ -567,14 +567,25 @@ export async function deleteBills({ ids, user, reason }) {
 export async function deleteSalesman({ salesmanId, user, reason }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can manage salesmen.');
   const id = Number(salesmanId);
-  if (!id) throw new HttpError(400, 'Invalid salesman id.');
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid salesman id.');
   const s = await q1('SELECT id, code, name, role FROM users WHERE id = $1 AND role = $2', [id, 'salesman']);
   if (!s) throw new HttpError(404, 'Salesman not found.');
   const billCount = await q1('SELECT COUNT(*)::int AS n FROM bills WHERE salesman_id = $1', [id]);
   if (billCount.n > 0) {
     throw new HttpError(409, `${s.name} has ${billCount.n} bill${billCount.n > 1 ? 's' : ''} — delete or reassign them first.`);
   }
-  await q1('DELETE FROM users WHERE id = $1', [id]);
+  const colCount = await q1('SELECT COUNT(*)::int AS n FROM collections WHERE salesman_id = $1', [id]);
+  const shortCount = await q1('SELECT COUNT(*)::int AS n FROM short_items WHERE salesman_id = $1', [id]);
+  const cancelCount = await q1('SELECT COUNT(*)::int AS n FROM cancellations WHERE salesman_id = $1', [id]);
+  if (colCount.n > 0 || shortCount.n > 0 || cancelCount.n > 0) {
+    throw new HttpError(409, `${s.name} still has collection, shortage, or cancellation entries on reassigned bills — hard-delete instead.`);
+  }
+  await tx(async (client) => {
+    await client.query('UPDATE shops SET salesman_id = NULL WHERE salesman_id = $1', [id]);
+    await client.query('DELETE FROM day_sessions WHERE salesman_id = $1', [id]);
+    await client.query('UPDATE error_reports SET user_id = NULL WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM users WHERE id = $1', [id]);
+  }, user);
   await recordAudit({
     action: 'delete', entity: 'salesman', entityId: id,
     label: `${s.name} (${s.code})`,
@@ -608,7 +619,7 @@ export async function deleteSalesmen({ ids, user, reason }) {
 export async function deleteShop({ shopId, user, reason }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can manage shops.');
   const id = Number(shopId);
-  if (!id) throw new HttpError(400, 'Invalid shop id.');
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid shop id.');
   const s = await q1('SELECT id, name, area FROM shops WHERE id = $1', [id]);
   if (!s) throw new HttpError(404, 'Shop not found.');
   const billCount = await q1('SELECT COUNT(*)::int AS n FROM bills WHERE shop_id = $1', [id]);
@@ -694,7 +705,7 @@ export async function purgeShop({ shopId, user, password, reason }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can hard-delete shops.');
   await assertPassword(user, password);
   const id = Number(shopId);
-  if (!id) throw new HttpError(400, 'Invalid shop id.');
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid shop id.');
   const shop = await q1('SELECT * FROM shops WHERE id = $1', [id]);
   if (!shop) throw new HttpError(404, 'Shop not found.');
   return tx(async (client) => {
@@ -740,7 +751,7 @@ export async function purgeSalesman({ salesmanId, user, password, reason }) {
   if (Number(salesmanId) === user.id) throw new HttpError(400, 'You cannot hard-delete your own account.');
   await assertPassword(user, password);
   const id = Number(salesmanId);
-  if (!id) throw new HttpError(400, 'Invalid salesman id.');
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid salesman id.');
   const s = await q1('SELECT * FROM users WHERE id = $1 AND role = $2', [id, 'salesman']);
   if (!s) throw new HttpError(404, 'Salesman not found.');
   return tx(async (client) => {
@@ -751,9 +762,23 @@ export async function purgeSalesman({ salesmanId, user, password, reason }) {
     }
     const shops = await q('SELECT * FROM shops WHERE salesman_id = $1', [id], client);
     const daySessions = await q('SELECT * FROM day_sessions WHERE salesman_id = $1', [id], client);
-    const edits = await q('SELECT * FROM bill_edits WHERE salesman_id = $1', [id], client);
-    await client.query('DELETE FROM bills WHERE salesman_id = $1', [id]);
-    await client.query('DELETE FROM bill_edits WHERE salesman_id = $1', [id]);
+    const shopEdits = [];
+    for (const shop of shops) {
+      const remaining = await q1('SELECT 1 FROM bills WHERE shop_id = $1 LIMIT 1', [shop.id], client);
+      if (remaining) {
+        // Keep shops that still carry bills reassigned to another salesman.
+        await client.query('UPDATE shops SET salesman_id = NULL WHERE id = $1', [shop.id]);
+      } else {
+        shopEdits.push(...await q('SELECT * FROM bill_edits WHERE shop_id = $1', [shop.id], client));
+        await client.query('DELETE FROM bill_edits WHERE shop_id = $1', [shop.id]);
+        await client.query('DELETE FROM shops WHERE id = $1', [shop.id]);
+      }
+    }
+    await client.query('DELETE FROM day_sessions WHERE salesman_id = $1', [id]);
+    await client.query('UPDATE collections SET salesman_id = $1 WHERE salesman_id = $2', [user.id, id]);
+    await client.query('UPDATE short_items SET salesman_id = $1 WHERE salesman_id = $2', [user.id, id]);
+    await client.query('UPDATE cancellations SET salesman_id = $1 WHERE salesman_id = $2', [user.id, id]);
+    await client.query('UPDATE error_reports SET user_id = NULL WHERE user_id = $1', [id]);
     await client.query('DELETE FROM users WHERE id = $1', [id]); // sessions cascade
     const payload = {
       user: s,
@@ -762,7 +787,7 @@ export async function purgeSalesman({ salesmanId, user, password, reason }) {
       shops,
       bills,
       day_sessions: daySessions,
-      salesman_edits: edits,
+      salesman_edits: shopEdits,
     };
     const t = await trashEntity({
       entity: 'salesman', entityId: id, user,

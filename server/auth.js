@@ -174,8 +174,12 @@ export function attachUser(req, _res, next) {
 
 /** Resolve the async user lookup — called after attachUser. */
 export async function resolveUser(req, _res, next) {
-  req.user = await userForToken(req._token);
-  next();
+  try {
+    req.user = await userForToken(req._token);
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 export function requireAuth(req, res, next) {

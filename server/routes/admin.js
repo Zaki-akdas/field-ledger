@@ -56,8 +56,11 @@ router.get('/reconciliation', async (req, res, next) => {
     const { from, to, salesmanId } = rangeOf(req);
     const start = new Date(from + 'T00:00:00Z');
     const end = new Date(to + 'T00:00:00Z');
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return res.status(400).json({ error: 'Invalid date range.' });
+    }
     const dates = [];
-    for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    for (let d = new Date(start); d <= end && dates.length < 400; d.setUTCDate(d.getUTCDate() + 1)) {
       dates.push(d.toISOString().slice(0, 10));
     }
     // Period total, per-day rows and per-salesman rows are independent — the
@@ -88,12 +91,14 @@ router.get('/salesmen/:id', async (req, res, next) => {
   try {
     const { from, to } = rangeOf(req);
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Salesman not found.' });
     const person = await q1('SELECT id, code, name, phone FROM users WHERE id = $1', [id]);
     if (!person) return res.status(404).json({ error: 'Salesman not found.' });
 
     const r = await reconcile({ from, to, salesmanId: id });
     const bills = await q(`
-      SELECT b.*, s.name AS shop_name, s.area AS shop_area,
+      SELECT b.*, s.name AS shop_name, s.area AS shop_area, s.owner_name AS shop_owner, s.phone AS shop_phone,
+        u.name AS salesman_name, u.code AS salesman_code,
         COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
         COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount,
         CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
@@ -101,7 +106,7 @@ router.get('/salesmen/:id', async (req, res, next) => {
              WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) >= b.amount
                   - COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0) - 0.5 THEN 'delivered'
              ELSE 'partial' END AS status
-      FROM bills b JOIN shops s ON s.id = b.shop_id
+      FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
       WHERE b.salesman_id = $1 AND b.bill_date BETWEEN $2 AND $3
       ORDER BY b.bill_date DESC, b.id DESC`, [id, from, to]);
 
@@ -249,7 +254,8 @@ router.get('/bills', async (req, res, next) => {
     const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const where = salesmanId ? 'AND b.salesman_id = $3' : '';
     const rows = await q(`
-      SELECT b.*, s.name AS shop_name, s.area AS shop_area, u.name AS salesman_name, u.code AS salesman_code,
+      SELECT b.*, s.name AS shop_name, s.area AS shop_area, s.owner_name AS shop_owner, s.phone AS shop_phone,
+        u.name AS salesman_name, u.code AS salesman_code,
         COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
         COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount,
         CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
@@ -623,10 +629,11 @@ router.post('/factory-reset', async (req, res, next) => {
     for (const t of tables) {
       await q(`TRUNCATE TABLE ${t} RESTART IDENTITY CASCADE`);
     }
-    // Delete salesman accounts (keep admins)
+    // Unlink non-wiped logs referencing salesmen so FK constraints don't block deletion,
+    // then delete salesman accounts (keep admins) and advance the user ID sequence.
+    await q(`UPDATE error_reports SET user_id = NULL WHERE user_id IN (SELECT id FROM users WHERE role = 'salesman')`);
     await q(`DELETE FROM users WHERE role = 'salesman'`);
-    // Reset sequences so IDs start from 1 again
-    await q(`ALTER SEQUENCE users_id_seq RESTART WITH 1`);
+    await q(`SELECT setval('users_id_seq', COALESCE((SELECT MAX(id) FROM users), 0) + 1, false)`);
 
     const { recordAudit } = await import('../audit.js');
     await recordAudit({

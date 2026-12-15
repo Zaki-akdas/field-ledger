@@ -165,20 +165,22 @@ export async function listTrash() {
         ELSE jsonb_array_length(COALESCE(payload->'bills', '[]'::jsonb))
       END AS bill_count
     FROM trash
-    WHERE purged_at IS NULL AND expires_at > now()::text
+    WHERE purged_at IS NULL AND expires_at > (now() AT TIME ZONE 'utc')::text
     ORDER BY deleted_at DESC`);
 }
 
 /** Restore one trash entry back into the live tables. */
 export async function restoreTrash({ trashId, user }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can restore records.');
-  const entry = await q1('SELECT * FROM trash WHERE id = $1 AND purged_at IS NULL', [Number(trashId)]);
+  const id = Number(trashId);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'That trash entry is gone (already restored, purged, or expired).');
+  const entry = await q1('SELECT * FROM trash WHERE id = $1 AND purged_at IS NULL', [id]);
   if (!entry) throw new HttpError(404, 'That trash entry is gone (already restored, purged, or expired).');
   if (entry.expires_at <= new Date().toISOString().slice(0, 19).replace('T', ' ')) {
     throw new HttpError(410, 'That entry expired — restore is no longer possible.');
   }
   await restoreFromTrash(entry.payload);
-  await q('UPDATE trash SET purged_at = now()::text, purged_by = $1 WHERE id = $2', [user.id, entry.id]);
+  await q("UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1 WHERE id = $2", [user.id, entry.id]);
   await recordAudit({
     action: 'restore', entity: entry.entity, entityId: entry.entity_id,
     label: entry.label,
@@ -191,9 +193,11 @@ export async function restoreTrash({ trashId, user }) {
 /** Wipe one trash entry for good (no restore possible afterwards). */
 export async function purgeTrash({ trashId, user, reason }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can empty the bin.');
+  const id = Number(trashId);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'Trash entry not found (already purged or expired).');
   const r = await q(
-    'UPDATE trash SET purged_at = now()::text, purged_by = $1 WHERE id = $2 AND purged_at IS NULL RETURNING id, label, entity, entity_id',
-    [user.id, Number(trashId)],
+    "UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1 WHERE id = $2 AND purged_at IS NULL RETURNING id, label, entity, entity_id",
+    [user.id, id],
   );
   if (!r[0]) throw new HttpError(404, 'Trash entry not found (already purged or expired).');
   await recordAudit({
@@ -207,7 +211,7 @@ export async function purgeTrash({ trashId, user, reason }) {
 
 /** Remove every expired entry. Cheap enough to run on every trash list. */
 export async function sweepExpiredTrash(user = null) {
-  const r = await q("DELETE FROM trash WHERE purged_at IS NULL AND expires_at <= now()::text RETURNING id, entity, entity_id, label");
+  const r = await q("DELETE FROM trash WHERE purged_at IS NULL AND expires_at <= (now() AT TIME ZONE 'utc')::text RETURNING id, entity, entity_id, label");
   if (r.length > 0) {
     await recordAudit({
       action: 'trash_sweep', entity: 'trash',

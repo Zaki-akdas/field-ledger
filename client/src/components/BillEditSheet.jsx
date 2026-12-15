@@ -34,6 +34,16 @@ export default function BillEditSheet({ bill, onClose, onSaved }) {
     }
   }, [bill]);
 
+  useEffect(() => {
+    const detail = history.data?.bill;
+    if (!detail || !bill || detail.id !== bill.id) return;
+    setForm((f) => (f ? {
+      ...f,
+      shop_owner: f.shop_owner || detail.shop_owner || '',
+      shop_phone: f.shop_phone || detail.shop_phone || '',
+    } : f));
+  }, [history.data, bill]);
+
   if (!bill || !form) return null;
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));

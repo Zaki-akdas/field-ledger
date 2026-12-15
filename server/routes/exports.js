@@ -20,15 +20,19 @@ router.get('/:report', async (req, res, next) => {
       return res.status(404).json({ error: `No export called "${report}".` });
     }
 
-    const { from, to } = range(req);
+    const isAudit = report === 'audit';
+    const { from, to } = isAudit
+      ? { from: req.query.from || undefined, to: req.query.to || undefined }
+      : range(req);
+    const action = isAudit && req.query.action ? String(req.query.action) : undefined;
     const salesmanId = req.user.role === 'admin'
       ? (req.query.salesmanId ? Number(req.query.salesmanId) : undefined)
       : req.user.id;
 
     const format = String(req.query.format || 'xlsx');
     const out = format === 'pdf'
-      ? await buildPdf({ report, from, to, salesmanId })
-      : await buildWorkbook({ report, from, to, salesmanId });
+      ? await buildPdf({ report, from, to, salesmanId, action })
+      : await buildWorkbook({ report, from, to, salesmanId, action });
 
     res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
     res.setHeader('Content-Type', format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -77,7 +77,6 @@ export default function System() {
   });
   const historyRef = useRef(history);
   historyRef.current = history;
-  const statusRef = useRef(null); // freshest snapshot, readable by the poll loop
 
   // Live status poll — 503 during an outage is a valid answer carrying the
   // checks (err.body), so outages render as data, never as a crashed page.
@@ -88,14 +87,20 @@ export default function System() {
     let lastStarted = 0; // debounce: tab-switch flurries fire one refresh
     const poll = async () => {
       lastStarted = Date.now();
+      let latest = null;
       try {
         const body = await api.get('/status');
+        latest = body;
         if (alive) { setStatus(body); setStatusErr(null); }
       } catch (err) {
-        if (alive && err?.body?.checks) { setStatus(err.body); setStatusErr(null); }
-        else if (alive) setStatusErr(err.message);
+        if (err?.body?.checks) {
+          latest = err.body;
+          if (alive) { setStatus(err.body); setStatusErr(null); }
+        } else if (alive) {
+          setStatusErr(err.message);
+        }
       }
-      const lat = statusRef.current?.checks?.database?.latency_ms;
+      const lat = latest?.checks?.database?.latency_ms;
       // Focus refreshes can land well inside the 60s cadence; a point closer
       // than 45s to its predecessor would corrupt the "one point per minute"
       // series — the status card still updates, only the history point is skipped.
@@ -133,8 +138,6 @@ export default function System() {
     };
   }, []);
 
-  statusRef.current = status;
-
   const { data: backupsData, loading: backupsLoading, error: backupsError } = useApi('/admin/backups');
   const backups = backupsData?.backups || [];
   const [downloading, setDownloading] = useState(null);
@@ -168,6 +171,10 @@ export default function System() {
   const db = checks?.database;
   const backup = checks?.backup;
   const stale = Boolean(backup?.stale);
+  const backupOk = Boolean(backup?.ok && !stale);
+  const backupValue = backup?.age_hours != null
+    ? `${backup.age_hours}h old${stale ? ' — stale' : ''}`
+    : (backup?.error || 'none');
 
   const summary = useMemo(() => {
     if (!history.length) return null;
@@ -219,8 +226,8 @@ export default function System() {
                 />
                 <CheckRow
                   label="Backup"
-                  ok={!stale}
-                  value={backup ? `${backup.age_hours}h old${stale ? ' — stale' : ''}` : 'none'}
+                  ok={backupOk}
+                  value={backupValue}
                   detail={backup?.name || backup?.error || undefined}
                 />
               </>

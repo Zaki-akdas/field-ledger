@@ -65,7 +65,7 @@ export async function collectionSummary({ from, to, salesmanId }) {
   return { count: rows.length, billed: round2(billed), collected: round2(collected), balance: round2(balance) };
 }
 
-export async function buildWorkbook({ report, from, to, salesmanId }) {
+export async function buildWorkbook({ report, from, to, salesmanId, action }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Field Ledger';
   wb.created = new Date();
@@ -232,7 +232,7 @@ export async function buildWorkbook({ report, from, to, salesmanId }) {
     sheet.addRow(['Timestamp (UTC)', 'Action', 'Entity', 'Entity ID', 'What', 'Details', 'By (name)', 'By (code)', 'Actor ID']);
     // Exports want the whole book, not the API's page size — date
     // filters still apply when the caller passed from/to.
-    const { rows } = await listAudit({ from, to, limit: 100000, maxLimit: 100000 });
+    const { rows } = await listAudit({ action, from, to, limit: 100000, maxLimit: 100000 });
     for (const e of rows) {
       sheet.addRow([
         e.created_at,
@@ -253,7 +253,8 @@ export async function buildWorkbook({ report, from, to, salesmanId }) {
   }
 
   const buffer = await wb.xlsx.writeBuffer();
-  return { buffer, filename: `field-ledger-${report}-${from}_to_${to}.xlsx` };
+  const span = from && to ? `${from}_to_${to}` : 'all-time';
+  return { buffer, filename: `field-ledger-${report}-${span}.xlsx` };
 }
 
 /* ------------------------------------------------------------------ pdf --- */
@@ -282,7 +283,7 @@ function pdfTable(doc, headers, rows, colWidths) {
   doc.y = y + 6;
 }
 
-export async function buildPdf({ report, from, to, salesmanId }) {
+export async function buildPdf({ report, from, to, salesmanId, action }) {
   const doc = new PDFDocument({ size: 'A4', margin: 36, bufferPages: true });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
@@ -291,7 +292,7 @@ export async function buildPdf({ report, from, to, salesmanId }) {
   doc.rect(0, 0, doc.page.width, 46).fill('#182233');
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(14).text('Field Ledger', 36, 16);
   doc.font('Helvetica').fontSize(9).fillColor('#DADFE3')
-    .text(`${report.replace('-', ' ')} report · ${from} to ${to}`, 36, 30);
+    .text(`${report.replace('-', ' ')} report · ${from && to ? `${from} to ${to}` : 'all time'}`, 36, 30);
   doc.fillColor('#182233');
   doc.moveDown(2);
   doc.y = 66;
@@ -436,7 +437,7 @@ export async function buildPdf({ report, from, to, salesmanId }) {
     doc.font('Helvetica').fontSize(8.5).fillColor('#5A6B7B')
       .text('Append-only record of deletes, hard deletes, restores and wipes · newest first');
     doc.moveDown(0.5);
-    const { rows } = await listAudit({ from, to, limit: 100000, maxLimit: 100000 });
+    const { rows } = await listAudit({ action, from, to, limit: 100000, maxLimit: 100000 });
     const ACTION_WORD = {
       delete: 'Deleted', purge: 'Hard deleted', restore: 'Restored',
       trash_purge: 'Erased from bin', trash_sweep: 'Auto-wiped', factory_reset: 'Factory reset',
@@ -465,5 +466,6 @@ export async function buildPdf({ report, from, to, salesmanId }) {
 
   doc.end();
   await done;
-  return { buffer: Buffer.concat(chunks), filename: `field-ledger-${report}-${from}_to_${to}.pdf` };
+  const span = from && to ? `${from}_to_${to}` : 'all-time';
+  return { buffer: Buffer.concat(chunks), filename: `field-ledger-${report}-${span}.pdf` };
 }

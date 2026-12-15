@@ -306,11 +306,11 @@ export async function reconcile({ from, to, salesmanId } = {}) {
     ${billWhere.length ? 'WHERE ' + billWhere.map(w => w.replace(/\bb\./g, 'b5.')).join(' AND ') : ''}
     GROUP BY co.mode`, params);
 
-  const byMode = { cash: 0, online: 0, cheque: 0, credit_note: 0 };
+  const byMode = { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0 };
   for (const m of modes) byMode[m.mode] = round2(m.amount);
 
   const expected = round2(totals.billed - totals.cancelled_amount - totals.short_amount);
-  const actual = round2(byMode.cash + byMode.online + byMode.cheque + byMode.credit_note);
+  const actual = round2(byMode.cash + byMode.online + byMode.cheque + byMode.credit_note + byMode.cash_discount);
   return {
     bill_count: totals.bill_count,
     cancelled_count: totals.cancelled_count,

@@ -18,8 +18,9 @@ const NAV = [
   { to: '/admin/salesmen', label: 'Salesmen' },
   { to: '/admin/shops', label: 'Shops' },
   { to: '/admin/bills', label: 'Bills' },
+  { to: '/admin/pending', label: 'Pending bills' },
   { to: '/admin/cancellations', label: 'Cancellations' },
-  { to: '/admin/shortages', label: 'Shortages' },
+  { to: '/admin/shortages', label: 'Shortages & returns' },
   { to: '/admin/cash', label: 'Cash rollup' },
   { to: '/admin/bank', label: 'Bank' },
   { to: '/admin/upload', label: 'Upload bills' },
@@ -417,7 +418,7 @@ export default function AdminLayout() {
                 <span>Loading open bills…</span>
               </div>
             ) : pendingSummary?.total ? (
-              <div className="text-[11.5px] text-ink-soft">
+              <Link to="/admin/pending" className="block rounded-lg -mx-1.5 px-1.5 py-1 transition-colors hover:bg-paper text-[11.5px] text-ink-soft">
                 <div className="flex items-center justify-between">
                   <span className="text-ink-faint">Open bills this period</span>
                   <span className={cx('num font-semibold', pendingSummary.total.open === 0 ? 'text-settled' : pendingSummary.total.outstanding > 0 ? 'text-attention' : 'text-ink')}>
@@ -427,7 +428,7 @@ export default function AdminLayout() {
                 <p className={cx('num mt-0.5', pendingSummary.total.outstanding > 0.5 ? 'text-attention' : 'text-ink-faint')}>
                   <Money value={pendingSummary.total.outstanding} /> outstanding
                 </p>
-              </div>
+              </Link>
             ) : null}
             <div className="mt-4 flex items-center gap-2 text-[12.5px] text-ink-faint">
               <button

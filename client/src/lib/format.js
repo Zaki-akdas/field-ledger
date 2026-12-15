@@ -85,6 +85,7 @@ export const MODE_LABEL = {
   online: 'Online',
   cheque: 'Cheque',
   credit_note: 'Credit note',
+  cash_discount: 'Cash discount (CD)',
 };
 
 export const STATUS_LABEL = {

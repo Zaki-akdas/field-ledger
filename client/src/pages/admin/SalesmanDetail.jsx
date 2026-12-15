@@ -66,7 +66,7 @@ export default function SalesmanDetail() {
       <Card className="grid grid-cols-1 gap-0 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x divide-line">
         {[
           { label: 'Expected', value: <Money value={r.expected} />, sub: `${money(r.billed)} billed − ${money(r.cancelled_amount)} cancelled − ${money(r.short_amount)} short` },
-          { label: 'Collected', value: <Money value={r.actual} />, sub: `Cash ${money(r.by_mode.cash)} · online ${money(r.by_mode.online)} · cheque ${money(r.by_mode.cheque)} · CN ${money(r.by_mode.credit_note)}`, tone: 'text-settled' },
+          { label: 'Collected', value: <Money value={r.actual} />, sub: `Cash ${money(r.by_mode.cash)} · online ${money(r.by_mode.online)} · cheque ${money(r.by_mode.cheque)} · CN ${money(r.by_mode.credit_note)} · CD ${money(r.by_mode.cash_discount || 0)}`, tone: 'text-settled' },
           { label: 'Variance', value: <Variance value={r.variance} />, sub: `${r.bill_count} bills · ${r.cancelled_count} cancelled`, tone: Math.abs(r.variance) < 1 ? 'text-settled' : 'text-attention' },
         ].map((h) => (
           <div key={h.label} className="px-4 py-3.5 sm:px-5 sm:py-4">

@@ -1,15 +1,24 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useApi, useTitle } from '../../lib/hooks.js';
-import { useAuth, useToast } from '../../lib/context.jsx';
+import { useApi, useTitle, newId } from '../../lib/hooks.js';
+import { useAuth, useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { money, MODE_LABEL, dateLabel } from '../../lib/format.js';
 import { backLabel, originOf, originState } from '../../lib/fieldBack.js';
 import {
-  Btn, Card, ErrorNote, KeyValue, Loading, Money, Pill, SectionTitle, Sheet, StatusPill,
+  Btn, Card, ErrorNote, Field, Input, KeyValue, Loading, Money, Pill, SectionTitle, Select, Sheet, StatusPill,
 } from '../../components/ui.jsx';
 import AttachmentPhoto from '../../components/AttachmentPhoto.jsx';
 import { FieldHeader } from '../../components/FieldLayout.jsx';
+
+const PENDING_REASONS = [
+  'Shop closed',
+  'Owner not available',
+  'Promised payment next visit',
+  'Credit period not due',
+  'Bill / rate dispute',
+  'Other',
+];
 
 export default function BillDetail() {
   const { id } = useParams();
@@ -23,8 +32,13 @@ export default function BillDetail() {
   const back = originOf(location);
   const { push } = useToast();
   const { user } = useAuth();
+  const { save } = useSync();
   const [busy, setBusy] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
+  const [pendingReason, setPendingReason] = useState('');
+  const [pendingNote, setPendingNote] = useState('');
+  const [followUpDate, setFollowUpDate] = useState('');
   const { data, loading, error, reload } = useApi(`/bills/${id}`);
 
   const bill = data?.bill;
@@ -37,6 +51,35 @@ export default function BillDetail() {
       push('Cancellation reversed. The bill is open again.', 'success');
       setConfirmUndo(false);
       reload();
+    } catch (err) {
+      push(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePending = async () => {
+    const why = pendingReason === 'Other'
+      ? (pendingNote.trim() || 'Pending')
+      : `${pendingReason}${pendingNote.trim() ? ` — ${pendingNote.trim()}` : ''}`;
+    if (!pendingReason) return;
+    setBusy(true);
+    try {
+      const res = await save({
+        type: 'bill-pending',
+        payload: {
+          bill_id: bill.id,
+          reason: why,
+          follow_up_date: followUpDate || null,
+          client_id: newId(),
+        },
+        label: `Pending · ${bill.invoice_no}`,
+      });
+      push(res.queued
+        ? 'No signal — pending note saved on this phone.'
+        : `Marked pending — ${why}.`, 'success');
+      setPendingOpen(false);
+      if (!res.queued) reload();
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -98,6 +141,18 @@ export default function BillDetail() {
           <Btn variant="outlineDanger" size="sm" className="mt-3" onClick={() => setConfirmUndo(true)}>
             Undo cancellation
           </Btn>
+        </div>
+      )}
+
+      {!bill.cancelled_at && balance > 0.5 && bill.pending_reason && (
+        <div className="mt-4 rounded-xl border border-line bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-ink-faint">Pending note</p>
+            {bill.follow_up_date && (
+              <Pill tone="neutral">Follow up {dateLabel(bill.follow_up_date)}</Pill>
+            )}
+          </div>
+          <p className="mt-1 text-[13.5px] text-ink">{bill.pending_reason}</p>
         </div>
       )}
 
@@ -169,13 +224,18 @@ export default function BillDetail() {
 
       {data.short_items?.length > 0 && (
         <div className="mt-6">
-          <SectionTitle hint={`−₹${money(bill.short_amount)} off expected`}>Short items</SectionTitle>
+          <SectionTitle hint={`−₹${money(bill.short_amount)} off expected`}>Shortages &amp; returns</SectionTitle>
           <div className="overflow-hidden rounded-xl border border-line bg-surface divide-y divide-line">
             {data.short_items.map((s) => (
               <div key={s.id} className="px-3.5 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[14px] font-medium">{s.product}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-[14px] font-medium">{s.product}</p>
+                      <Pill tone={s.kind === 'return' ? 'ink' : 'attention'}>
+                        {s.kind === 'return' ? 'Return' : 'Short'}
+                      </Pill>
+                    </div>
                     <p className="num text-[12px] text-ink-faint">
                       {s.qty} × ₹{money(s.rate)} · {s.reason}
                     </p>
@@ -200,7 +260,28 @@ export default function BillDetail() {
           </Btn>
           <div className="grid grid-cols-2 gap-2.5">
             <Btn size="lg" onClick={() => navigate(`/field/bills/${bill.id}/shortage`, { state: originState(back) })}>Report shortage</Btn>
-            <Btn variant="outlineDanger" size="lg" onClick={() => navigate(`/field/bills/${bill.id}/cancel`, { state: originState(back) })}>
+            <Btn size="lg" onClick={() => navigate(`/field/bills/${bill.id}/return`, { state: originState(back) })}>Return materials</Btn>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {balance > 0.5 && (
+              <Btn
+                size="lg"
+                onClick={() => {
+                  setPendingReason('');
+                  setPendingNote('');
+                  setFollowUpDate(bill.follow_up_date || '');
+                  setPendingOpen(true);
+                }}
+              >
+                Keep pending
+              </Btn>
+            )}
+            <Btn
+              variant="outlineDanger"
+              size="lg"
+              className={balance > 0.5 ? '' : 'col-span-2'}
+              onClick={() => navigate(`/field/bills/${bill.id}/cancel`, { state: originState(back) })}
+            >
               Mark cancelled
             </Btn>
           </div>
@@ -222,6 +303,38 @@ export default function BillDetail() {
           Invoice <span className="num">{bill.invoice_no}</span> goes back on the route as an open bill worth{' '}
           <Money value={bill.amount} className="font-medium" />.
         </p>
+      </Sheet>
+
+      <Sheet
+        open={pendingOpen}
+        onClose={() => setPendingOpen(false)}
+        title="Keep bill pending"
+        footer={(
+          <>
+            <Btn variant="secondary" block onClick={() => setPendingOpen(false)} disabled={busy}>Cancel</Btn>
+            <Btn variant="primary" block disabled={busy || !pendingReason} onClick={savePending}>
+              {busy ? 'Saving…' : 'Save pending note'}
+            </Btn>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-[13.5px] text-ink-soft">
+            Log why <span className="num font-medium text-ink">{bill.invoice_no}</span> (₹{money(balance)} due) is staying pending so both you and the office know when to follow up.
+          </p>
+          <Field label="Reason">
+            <Select value={pendingReason} onChange={(e) => setPendingReason(e.target.value)}>
+              <option value="">Select a reason…</option>
+              {PENDING_REASONS.map((r) => <option key={r}>{r}</option>)}
+            </Select>
+          </Field>
+          <Field label="Follow-up date (optional)">
+            <Input type="date" mono value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+          </Field>
+          <Field label="Note (optional)">
+            <Input value={pendingNote} onChange={(e) => setPendingNote(e.target.value)} placeholder="e.g. Owner back tomorrow morning" maxLength={200} />
+          </Field>
+        </div>
       </Sheet>
     </div>
   );

@@ -8,7 +8,7 @@ import { upload, photoUpload } from '../uploads.js';
 import { saveFile, signedUploadUrl } from '../storage.js';
 import { parseBillWorkbook } from '../import.js';
 import { parseCoshipPdf } from '../pdfImport.js';
-import { createBill, recordCollection, cancelBill, uncancelBill, addShortItems, editBill, HttpError } from '../mutations.js';
+import { createBill, recordCollection, cancelBill, uncancelBill, addShortItems, editBill, markBillPending, HttpError } from '../mutations.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -153,6 +153,10 @@ router.post('/short-items', handle(async (req, res) => {
   res.status(out.deduped ? 200 : 201).json(out);
 }));
 
+router.post('/bills/pending', handle(async (req, res) => {
+  res.json(await markBillPending({ payload: req.body, user: req.user }));
+}));
+
 /* ------------------------------------------------------------------ day --- */
 
 router.get('/session/today', handle(async (req, res) => {
@@ -265,7 +269,7 @@ router.get('/me/dashboard', handle(async (req, res) => {
      GROUP BY mode`,
     [salesmanId, from || null, to || null],
   );
-  const activityByMode = { cash: 0, online: 0, cheque: 0, credit_note: 0 };
+  const activityByMode = { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0 };
   let activityCollected = 0;
   for (const row of collRows) {
     if (row.mode in activityByMode) activityByMode[row.mode] = round2(row.total);

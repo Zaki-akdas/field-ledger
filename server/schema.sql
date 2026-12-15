@@ -57,8 +57,15 @@ CREATE TABLE IF NOT EXISTS bills (
   attachment TEXT,
   client_id TEXT UNIQUE,
   cancelled_at TEXT,
+  pending_reason TEXT,
+  follow_up_date TEXT,
+  pending_noted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
 );
+
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS pending_reason TEXT;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS follow_up_date TEXT;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS pending_noted_at TEXT;
 
 CREATE TABLE IF NOT EXISTS bill_items (
   id SERIAL PRIMARY KEY,
@@ -79,7 +86,7 @@ CREATE TABLE IF NOT EXISTS collections (
   id SERIAL PRIMARY KEY,
   bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
   salesman_id INTEGER NOT NULL REFERENCES users(id),
-  mode TEXT NOT NULL CHECK (mode IN ('cash','online','cheque','credit_note')),
+  mode TEXT NOT NULL CHECK (mode IN ('cash','online','cheque','credit_note','cash_discount')),
   amount NUMERIC(12,2) NOT NULL,
   ref_no TEXT,
   bank TEXT,
@@ -90,6 +97,26 @@ CREATE TABLE IF NOT EXISTS collections (
   client_id TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
 );
+
+-- Pre-existing databases: widen collections.mode CHECK to allow cash_discount (CD).
+DO $$
+DECLARE
+  cname text;
+BEGIN
+  SELECT conname INTO cname
+  FROM pg_constraint
+  WHERE conrelid = 'collections'::regclass
+    AND contype = 'c'
+    AND pg_get_constraintdef(oid) LIKE '%credit_note%'
+    AND pg_get_constraintdef(oid) NOT LIKE '%cash_discount%'
+  LIMIT 1;
+  IF cname IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE collections DROP CONSTRAINT %I', cname);
+    ALTER TABLE collections ADD CONSTRAINT collections_mode_check
+      CHECK (mode IN ('cash','online','cheque','credit_note','cash_discount'));
+  END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS cash_denominations (
   id SERIAL PRIMARY KEY,
@@ -122,10 +149,13 @@ CREATE TABLE IF NOT EXISTS short_items (
   rate REAL NOT NULL,
   amount NUMERIC(12,2) NOT NULL,
   reason TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'shortage',
   short_date TEXT NOT NULL,
   client_id TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
 );
+
+ALTER TABLE short_items ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'shortage';
 
 CREATE TABLE IF NOT EXISTS cancellations (
   id SERIAL PRIMARY KEY,

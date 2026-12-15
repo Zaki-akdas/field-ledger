@@ -7,7 +7,7 @@ import { originOf, originState } from '../../lib/fieldBack.js';
 import { Btn, Card, ErrorNote, Field, Input, Loading, Select, cx } from '../../components/ui.jsx';
 import { FieldHeader } from '../../components/FieldLayout.jsx';
 
-const REASONS = [
+const SHORTAGE_REASONS = [
   'Damaged in transit',
   'Short dispatched from godown',
   'Leakage in packaging',
@@ -17,11 +17,23 @@ const REASONS = [
   'Other',
 ];
 
+const RETURN_REASONS = [
+  'Unsold stock returned',
+  'Damaged stock returned',
+  'Expired / near-expiry returned',
+  'Wrong item delivered',
+  'Shop overstocked / rejected',
+  'Empty crates / packaging returned',
+  'Other',
+];
+
 const blankItem = () => ({ product: '', qty: '', rate: '', reason: '' });
 
-export default function Shortage() {
+export default function Shortage({ mode = 'shortage' }) {
+  const isReturn = mode === 'return';
+  const reasons = isReturn ? RETURN_REASONS : SHORTAGE_REASONS;
   const { id } = useParams();
-  useTitle('Report shortage');
+  useTitle(isReturn ? 'Return materials' : 'Report shortage');
   const navigate = useNavigate();
   const location = useLocation();
   const back = originOf(location);
@@ -69,10 +81,10 @@ export default function Shortage() {
 
   const submit = async () => {
     const filled = items.filter((i) => i.product.trim());
-    if (filled.length === 0) { setError('Name the product that came up short.'); return; }
+    if (filled.length === 0) { setError(isReturn ? 'Name the product being returned.' : 'Name the product that came up short.'); return; }
     for (const i of filled) {
       if (!Number(i.qty) || Number(i.qty) <= 0) { setError(`Enter a quantity for ${i.product}.`); return; }
-      if (!i.reason) { setError(`Say why ${i.product} was short.`); return; }
+      if (!i.reason) { setError(`Say why ${i.product} was ${isReturn ? 'returned' : 'short'}.`); return; }
     }
     setError(null);
     setBusy(true);
@@ -81,16 +93,17 @@ export default function Shortage() {
         type: 'short-items',
         payload: {
           bill_id: Number(id),
+          kind: isReturn ? 'return' : 'shortage',
           items: filled.map((i) => ({
-            product: i.product.trim(), qty: Number(i.qty), rate: Number(i.rate) || 0, reason: i.reason,
+            product: i.product.trim(), qty: Number(i.qty), rate: Number(i.rate) || 0, reason: i.reason, kind: isReturn ? 'return' : 'shortage',
           })),
           client_id: newId(),
         },
-        label: `Shortage · ${bill?.invoice_no} · ₹${money(total)}`,
+        label: `${isReturn ? 'Return' : 'Shortage'} · ${bill?.invoice_no} · ₹${money(total)}`,
       });
       push(result.queued
-        ? 'No signal — shortage saved on this phone. It will sync on its own.'
-        : `Shortage reported — ₹${money(total)} off ${bill?.invoice_no}.`, 'success');
+        ? `No signal — ${isReturn ? 'return' : 'shortage'} saved on this phone. It will sync on its own.`
+        : `${isReturn ? 'Return recorded' : 'Shortage reported'} — ₹${money(total)} off ${bill?.invoice_no}.`, 'success');
       navigate(`/field/bills/${id}`, { replace: true, state: originState(back) });
     } catch (err) {
       setError(err.message);
@@ -104,12 +117,14 @@ export default function Shortage() {
 
   return (
     <div className="pb-28">
-      <FieldHeader title={bill ? `Report shortage · ${bill.invoice_no}` : 'Report shortage'} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
+      <FieldHeader title={bill ? `${isReturn ? 'Return materials' : 'Report shortage'} · ${bill.invoice_no}` : (isReturn ? 'Return materials' : 'Report shortage')} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
 
       <Card className="p-4">
         <p className="num text-[13.5px] text-ink-soft">{bill.invoice_no} · {bill.shop_name}</p>
         <p className="mt-2 text-[13px] text-ink-soft">
-          Short items are deducted from what you’re expected to collect on this bill.
+          {isReturn
+            ? 'Returned materials are deducted from what you’re expected to collect on this bill.'
+            : 'Short items are deducted from what you’re expected to collect on this bill.'}
         </p>
         {orderItems.length > 0 && (
           <div className="mt-3 border-t border-line pt-3">
@@ -166,7 +181,7 @@ export default function Shortage() {
               <Field label="Reason">
                 <Select value={item.reason} onChange={(e) => update(idx, { reason: e.target.value })}>
                   <option value="">Select a reason…</option>
-                  {REASONS.map((r) => <option key={r}>{r}</option>)}
+                  {reasons.map((r) => <option key={r}>{r}</option>)}
                 </Select>
               </Field>
               {(Number(item.qty) || 0) > 0 && (
@@ -195,11 +210,11 @@ export default function Shortage() {
       <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur lg:bottom-[calc(78px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[560px] px-4 py-3 lg:max-w-[760px]">
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="text-[12.5px] text-ink-soft">Total shortage</span>
+            <span className="text-[12.5px] text-ink-soft">{isReturn ? 'Total returned' : 'Total shortage'}</span>
             <span className={cx('num text-[20px] font-medium', total > 0 && 'text-attention')}>₹{money2(total)}</span>
           </div>
           <Btn variant="danger" size="lg" block disabled={busy || total <= 0} onClick={submit}>
-            {busy ? 'Saving…' : `Report shortage · ₹${money(total)}`}
+            {busy ? 'Saving…' : `${isReturn ? 'Record return' : 'Report shortage'} · ₹${money(total)}`}
           </Btn>
         </div>
       </div>

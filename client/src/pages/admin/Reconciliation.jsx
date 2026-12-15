@@ -44,7 +44,7 @@ export default function Reconciliation() {
             label="Collected"
             value={<Money value={r.actual} />}
             tone="text-settled"
-            sub={`Cash ${money(r.by_mode.cash)} · online ${money(r.by_mode.online)} · cheque ${money(r.by_mode.cheque)} · CN ${money(r.by_mode.credit_note)}`}
+            sub={`Cash ${money(r.by_mode.cash)} · online ${money(r.by_mode.online)} · cheque ${money(r.by_mode.cheque)} · CN ${money(r.by_mode.credit_note)} · CD ${money(r.by_mode.cash_discount || 0)}`}
             subTone="text-ink-soft"
           />
           <Hero

@@ -10,6 +10,7 @@ import { FieldHeader } from '../../components/FieldLayout.jsx';
 const REASONS = [
   'Shop closed — three visits',
   'Customer refused delivery',
+  'All materials returned',
   'Order duplicated in batch upload',
   'Wrong stock dispatched',
   'Shop owner disputed the rate',

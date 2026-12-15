@@ -23,6 +23,7 @@ import Salesmen from './pages/admin/Salesmen.jsx';
 import SalesmanDetail from './pages/admin/SalesmanDetail.jsx';
 import CollectionReport from './pages/admin/CollectionReport.jsx';
 import AdminBills from './pages/admin/Bills.jsx';
+import PendingBills from './pages/admin/PendingBills.jsx';
 import Cancellations from './pages/admin/Cancellations.jsx';
 import Shortages from './pages/admin/Shortages.jsx';
 import CashRollup from './pages/admin/CashRollup.jsx';
@@ -106,6 +107,7 @@ export default function App() {
               <Route path="bills/:id/collect" element={<Collect />} />
               <Route path="bills/:id/cancel" element={<CancelBill />} />
               <Route path="bills/:id/shortage" element={<Shortage />} />
+              <Route path="bills/:id/return" element={<Shortage mode="return" />} />
               <Route path="upload" element={<FieldUpload />} />
               <Route path="me" element={<Me />} />
               <Route path="end" element={<EndDay />} />
@@ -118,6 +120,7 @@ export default function App() {
               <Route path="salesmen/:id" element={<SalesmanDetail />} />
               <Route path="shops" element={<Shops />} />
               <Route path="bills" element={<AdminBills />} />
+              <Route path="pending" element={<PendingBills />} />
               <Route path="cancellations" element={<Cancellations />} />
               <Route path="shortages" element={<Shortages />} />
               <Route path="cash" element={<CashRollup />} />

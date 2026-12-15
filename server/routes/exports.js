@@ -5,7 +5,7 @@ import { buildWorkbook, buildPdf, range } from '../exports.js';
 export const router = Router();
 router.use(requireAuth);
 
-const REPORTS = ['reconciliation', 'salesmen', 'bills', 'cancellations', 'shortages', 'cash-rollup', 'collection'];
+const REPORTS = ['reconciliation', 'salesmen', 'bills', 'pending', 'cancellations', 'shortages', 'cash-rollup', 'collection'];
 // Office-only reports — salesmen must never read these.
 const ADMIN_REPORTS = ['audit'];
 
@@ -20,11 +20,11 @@ router.get('/:report', async (req, res, next) => {
       return res.status(404).json({ error: `No export called "${report}".` });
     }
 
-    const isAudit = report === 'audit';
-    const { from, to } = isAudit
+    const openRange = report === 'audit' || report === 'pending';
+    const { from, to } = openRange
       ? { from: req.query.from || undefined, to: req.query.to || undefined }
       : range(req);
-    const action = isAudit && req.query.action ? String(req.query.action) : undefined;
+    const action = report === 'audit' && req.query.action ? String(req.query.action) : undefined;
     const salesmanId = req.user.role === 'admin'
       ? (req.query.salesmanId ? Number(req.query.salesmanId) : undefined)
       : req.user.id;

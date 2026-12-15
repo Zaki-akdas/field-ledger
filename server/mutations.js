@@ -17,7 +17,7 @@ export class HttpError extends Error {
 }
 
 const money = (n) => round2(Number(n) || 0);
-export const MODE_LABEL = { cash: 'Cash', online: 'Online', cheque: 'Cheque', credit_note: 'Credit note' };
+export const MODE_LABEL = { cash: 'Cash', online: 'Online', cheque: 'Cheque', credit_note: 'Credit note', cash_discount: 'Cash discount (CD)' };
 
 function assertOwnBill(user, bill) {
   if (user.role === 'admin') return;
@@ -283,7 +283,7 @@ export async function recordCollection({ payload = {}, user }) {
   for (const e of entries) {
     const mode = String(e.mode || '');
     const amount = money(e.amount);
-    if (!['cash', 'online', 'cheque', 'credit_note'].includes(mode)) {
+    if (!['cash', 'online', 'cheque', 'credit_note', 'cash_discount'].includes(mode)) {
       throw new HttpError(400, `Unknown collection mode "${mode}".`);
     }
     if (amount <= 0) {
@@ -456,24 +456,27 @@ export async function addShortItems({ payload = {}, user }) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   if (items.length === 0) throw new HttpError(400, 'Add at least one short item.');
 
+  const defaultKind = payload.kind === 'return' ? 'return' : 'shortage';
   const clean = [];
   for (const it of items) {
     const product = String(it.product || '').trim();
     const qty = Number(it.qty);
     const rate = money(it.rate);
     const reason = String(it.reason || '').trim();
-    if (!product) throw new HttpError(422, 'Name the product that came up short.');
+    const kind = it.kind === 'return' ? 'return' : defaultKind;
+    if (!product) throw new HttpError(422, kind === 'return' ? 'Name the product being returned.' : 'Name the product that came up short.');
     if (!Number.isFinite(qty) || qty <= 0) throw new HttpError(422, `Enter a quantity for ${product}.`);
     if (rate < 0) throw new HttpError(422, `Enter a rate for ${product}.`);
-    if (!reason) throw new HttpError(422, `Say why ${product} was short.`);
-    clean.push({ product, qty, rate, amount: round2(qty * rate), reason });
+    if (!reason) throw new HttpError(422, `Say why ${product} was ${kind === 'return' ? 'returned' : 'short'}.`);
+    clean.push({ product, qty, rate, amount: round2(qty * rate), reason, kind });
   }
 
   const total = round2(clean.reduce((a, i) => a + i.amount, 0));
   const maxShort = round2(bill.amount - bill.short_amount - bill.collected_amount);
   const remainingAfter = round2(maxShort - total);
   if (remainingAfter < -0.5) {
-    throw new HttpError(422, `Shortage of ₹${total.toLocaleString('en-IN')} is more than the ₹${Math.max(0, maxShort).toLocaleString('en-IN')} uncollected balance left on invoice ${bill.invoice_no}. Check the quantity or rate.`);
+    const label = defaultKind === 'return' ? 'Return' : 'Shortage';
+    throw new HttpError(422, `${label} of ₹${total.toLocaleString('en-IN')} is more than the ₹${Math.max(0, maxShort).toLocaleString('en-IN')} uncollected balance left on invoice ${bill.invoice_no}. Check the quantity or rate.`);
   }
 
   const date = todayISO();
@@ -489,10 +492,10 @@ export async function addShortItems({ payload = {}, user }) {
       // ON CONFLICT: a concurrent replay may have committed the same line since
       // the check above — never fail with a duplicate-key error, skip it.
       const r = await client.query(
-        `INSERT INTO short_items (bill_id, salesman_id, product, qty, rate, amount, reason, short_date, client_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO short_items (bill_id, salesman_id, product, qty, rate, amount, reason, kind, short_date, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (client_id) DO NOTHING RETURNING id`,
-        [bill.id, bill.salesman_id, it.product, it.qty, it.rate, it.amount, it.reason, date, clientKey],
+        [bill.id, bill.salesman_id, it.product, it.qty, it.rate, it.amount, it.reason, it.kind, date, clientKey],
       );
       if (!r.rows[0]) { skipped += 1; continue; }
     }
@@ -805,9 +808,46 @@ export async function purgeSalesman({ salesmanId, user, password, reason }) {
   }, user);
 }
 
+/* ----------------------------------------------------------- pending note --- */
+
+/**
+ * Record why an open bill is staying pending (e.g. shop closed, owner away,
+ * promised next visit) and an optional follow-up date. Does not change
+ * reconciliation totals — the bill stays pending/partial on the route.
+ */
+export async function markBillPending({ payload = {}, user }) {
+  const bill = await billRow(Number(payload.bill_id));
+  if (!bill) throw new HttpError(404, 'Bill not found.');
+  assertOwnBill(user, bill);
+  if (bill.cancelled_at) throw new HttpError(409, `Invoice ${bill.invoice_no} is cancelled.`);
+  if (bill.balance <= 0.5) throw new HttpError(422, `Invoice ${bill.invoice_no} is already settled.`);
+
+  const reason = String(payload.reason || '').trim().slice(0, 300);
+  if (!reason) throw new HttpError(422, 'Say why this bill is staying pending.');
+
+  const followUp = payload.follow_up_date ? String(payload.follow_up_date).trim() : null;
+  if (followUp && !/^\d{4}-\d{2}-\d{2}$/.test(followUp)) {
+    throw new HttpError(400, 'Enter the follow-up date as YYYY-MM-DD.');
+  }
+
+  await tx(async (client) => {
+    await client.query(
+      `UPDATE bills
+       SET pending_reason = $1,
+           follow_up_date = $2,
+           pending_noted_at = (NOW() AT TIME ZONE 'utc')::text
+       WHERE id = $3`,
+      [reason, followUp, bill.id],
+    );
+  }, user);
+
+  return { bill: await billRow(bill.id) };
+}
+
 export const SYNC_TYPES = {
   bill: createBill,
   collection: recordCollection,
   cancellation: cancelBill,
   'short-items': addShortItems,
+  'bill-pending': markBillPending,
 };

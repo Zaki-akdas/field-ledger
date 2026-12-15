@@ -279,11 +279,11 @@ export default function EndDay() {
       <Card className="mt-4 p-4">
         <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">Cash to deposit</p>
         <p className="num mt-1 text-[28px] leading-none font-medium text-settled-deep">₹{money(dash.cash_in_hand)}</p>
-        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3 sm:grid-cols-3 sm:gap-2">
-          {['online', 'cheque', 'credit_note'].map((m) => (
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3 sm:grid-cols-4 sm:gap-2">
+          {['online', 'cheque', 'credit_note', 'cash_discount'].map((m) => (
             <div key={m}>
               <p className="text-[11px] uppercase tracking-wider text-ink-faint">{MODE_LABEL[m]}</p>
-              <p className="num text-[13.5px]">₹{money(dash.bill_count === 0 && dash.activity ? dash.activity.by_mode[m] : dash.by_mode[m])}</p>
+              <p className="num text-[13.5px]">₹{money((dash.bill_count === 0 && dash.activity ? dash.activity.by_mode[m] : dash.by_mode[m]) || 0)}</p>
             </div>
           ))}
         </div>

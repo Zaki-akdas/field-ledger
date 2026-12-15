@@ -17,7 +17,10 @@ const MODES = [
   { key: 'online', label: 'Online' },
   { key: 'cheque', label: 'Cheque' },
   { key: 'credit_note', label: 'Credit note' },
+  { key: 'cash_discount', label: 'Cash discount (CD)' },
 ];
+
+const CD_PCTS = [1, 2, 3, 5];
 
 const CN_REASONS = ['Rate difference', 'Returned empty crates', 'Scheme credit', 'Damaged goods adjustment', 'Other'];
 const BANKS = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Bank of India', 'Punjab National Bank', 'Kotak Mahindra Bank', 'Other'];
@@ -50,6 +53,7 @@ export default function Collect() {
   const [online_, setOnlineEntry] = useState({ amount: '', ref_no: '', note: '', file: null });
   const [cheque, setCheque] = useState({ amount: '', ref_no: '', bank: '', cheque_date: '', file: null });
   const [credit, setCredit] = useState({ amount: '', ref_no: '', note: '' });
+  const [cd, setCd] = useState({ amount: '', note: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [ratio, setRatio] = useState(null);        // cash % of the split — null = untouched
@@ -78,7 +82,7 @@ export default function Collect() {
   // draft in progress is never overwritten.
   useEffect(() => {
     if (!bill || usualDone) return;
-    const touched = online_.amount || cheque.amount || credit.amount
+    const touched = online_.amount || cheque.amount || credit.amount || cd.amount
       || Object.values(counts).some((c) => Number(c) > 0);
     if (touched) { setUsualDone(true); return; }
     const pct = usualCashPct;
@@ -97,26 +101,30 @@ export default function Collect() {
     setOnlineEntry((o) => ({ ...o, amount: String(onlineAmt) }));
     setUsualDone(true);
     push(`Usual here: ${pct}% cash · ${100 - pct}% online — filled it in.`, 'success');
-  }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, push]);
+  }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, cd, push]);
 
   const hasCash = modes.includes('cash');
   const hasOnline = modes.includes('online');
   const hasCheque = modes.includes('cheque');
   const hasCredit = modes.includes('credit_note');
+  const hasCd = modes.includes('cash_discount');
 
   const cashTotal = useMemo(() => (hasCash ? totalOf(counts) : 0), [hasCash, counts]);
   const total = useMemo(
     () => cashTotal
       + (hasOnline ? Number(online_.amount) || 0 : 0)
       + (hasCheque ? Number(cheque.amount) || 0 : 0)
-      + (hasCredit ? Number(credit.amount) || 0 : 0),
-    [cashTotal, hasOnline, hasCheque, hasCredit, online_, cheque, credit],
+      + (hasCredit ? Number(credit.amount) || 0 : 0)
+      + (hasCd ? Number(cd.amount) || 0 : 0),
+    [cashTotal, hasOnline, hasCheque, hasCredit, hasCd, online_, cheque, credit, cd],
   );
 
   // Custom split at the chosen ratio: whatever the other modes haven't
   // covered is divided cash/online. The odd rupee goes to cash — notes and
   // coins absorb it more naturally than a bank transfer.
-  const otherTotal = (hasCheque ? Number(cheque.amount) || 0 : 0) + (hasCredit ? Number(credit.amount) || 0 : 0);
+  const otherTotal = (hasCheque ? Number(cheque.amount) || 0 : 0)
+    + (hasCredit ? Number(credit.amount) || 0 : 0)
+    + (hasCd ? Number(cd.amount) || 0 : 0);
   const restOutstanding = Math.max(0, outstanding - otherTotal);
   const pct = ratio ?? 50;
   const cashShare = Math.ceil((restOutstanding * pct) / 100);
@@ -174,6 +182,9 @@ export default function Collect() {
       if (hasCredit && (Number(credit.amount) || 0) > 0) {
         entries.push({ mode: 'credit_note', amount: Number(credit.amount), ref_no: credit.ref_no.trim(), note: credit.note });
       }
+      if (hasCd && (Number(cd.amount) || 0) > 0) {
+        entries.push({ mode: 'cash_discount', amount: Number(cd.amount), note: cd.note.trim() || 'Cash discount (CD)' });
+      }
 
       const payload = { bill_id: Number(id), entries, client_id: newId() };
       const result = await save({
@@ -220,7 +231,7 @@ export default function Collect() {
 
       <div className="mt-5">
         <p className="label">How was this paid?</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-1.5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-1.5">
           {MODES.map((m) => {
             const on = modes.includes(m.key);
             return (
@@ -387,6 +398,41 @@ export default function Collect() {
               <option value="">Select reason…</option>
               {CN_REASONS.map((r) => <option key={r}>{r}</option>)}
             </Select>
+          </Field>
+        </Card>
+      )}
+
+      {modes.includes('cash_discount') && (
+        <Card className="mt-4 p-4 space-y-3">
+          <div className="flex items-end justify-between">
+            <div>
+              <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Cash discount (CD)</p>
+              <p className="text-[12px] text-ink-faint">Discount allowed on prompt or cash payment</p>
+            </div>
+            <p className="num text-[20px] leading-none">₹{money(Number(cd.amount) || 0)}</p>
+          </div>
+          {outstanding > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {CD_PCTS.map((p) => {
+                const amt = Math.round(((outstanding * p) / 100) * 100) / 100;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setCd({ amount: String(amt), note: `${p}% CD` })}
+                    className="num h-8 rounded-full border border-line bg-paper px-3 text-[12px] font-medium text-ink-soft hover:border-line-strong hover:text-ink"
+                  >
+                    {p}% · ₹{money(amt)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <Field label="Discount amount">
+            <Input mono inputMode="decimal" value={cd.amount} onChange={(e) => setCd({ ...cd, amount: e.target.value })} placeholder="0" />
+          </Field>
+          <Field label="Note (optional)">
+            <Input value={cd.note} onChange={(e) => setCd({ ...cd, note: e.target.value })} placeholder="e.g. 2% CD on spot cash" />
           </Field>
         </Card>
       )}

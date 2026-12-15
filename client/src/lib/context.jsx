@@ -152,6 +152,7 @@ const PATHS = {
   collection: '/collections',
   cancellation: '/cancellations',
   'short-items': '/short-items',
+  'bill-pending': '/bills/pending',
 };
 
 export function SyncProvider({ children }) {

@@ -89,25 +89,26 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
     sum.addRow(['Online', r.by_mode.online]);
     sum.addRow(['Cheque', r.by_mode.cheque]);
     sum.addRow(['Credit notes', r.by_mode.credit_note]);
+    sum.addRow(['Cash discount (CD)', r.by_mode.cash_discount]);
     sum.addRow(['Collected', r.actual]);
     sum.addRow(['Variance (Expected − Collected)', r.variance]);
     sum.getRow(4).font = { bold: true };
-    sum.getRow(12).font = { bold: true };
     sum.getRow(13).font = { bold: true };
-    [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].forEach((n) => { sum.getRow(n).getCell(2).numFmt = MONEY_FMT; });
+    sum.getRow(14).font = { bold: true };
+    [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].forEach((n) => { sum.getRow(n).getCell(2).numFmt = MONEY_FMT; });
     autosize(sum, [34, 20]);
 
     const peopleRows = await people({ salesmanId });
     const ps = wb.addWorksheet('Salesman-wise');
-    ps.addRow(['Code', 'Salesman', 'Bills', 'Billed', 'Cancelled', 'Short', 'Expected', 'Cash', 'Online', 'Cheque', 'Credit note', 'Collected', 'Variance']);
+    ps.addRow(['Code', 'Salesman', 'Bills', 'Billed', 'Cancelled', 'Short', 'Expected', 'Cash', 'Online', 'Cheque', 'Credit note', 'CD', 'Collected', 'Variance']);
     for (const p of peopleRows) {
       const pr = await reconcile({ from, to, salesmanId: p.id });
       ps.addRow([p.code, p.name, pr.bill_count, pr.billed, pr.cancelled_amount, pr.short_amount, pr.expected,
-        pr.by_mode.cash, pr.by_mode.online, pr.by_mode.cheque, pr.by_mode.credit_note, pr.actual, pr.variance]);
+        pr.by_mode.cash, pr.by_mode.online, pr.by_mode.cheque, pr.by_mode.credit_note, pr.by_mode.cash_discount, pr.actual, pr.variance]);
     }
     styleHeader(ps);
-    moneyCells(ps, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-    autosize(ps, [10, 22, 8, 15, 13, 12, 15, 15, 14, 14, 14, 15, 14]);
+    moneyCells(ps, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    autosize(ps, [10, 22, 8, 15, 13, 12, 15, 15, 14, 14, 14, 12, 15, 14]);
   }
 
   if (report === 'reconciliation' || report === 'bills') {
@@ -124,6 +125,36 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
     styleHeader(sheet);
     moneyCells(sheet, [6, 7, 8, 9, 10, 11]);
     autosize(sheet, [18, 12, 30, 16, 22, 14, 10, 12, 14, 14, 14, 15]);
+  }
+
+  if (report === 'pending') {
+    const sheet = wb.addWorksheet('Pending Bills');
+    sheet.addRow(['Bill Date', 'Invoice No', 'Shop', 'Area', 'Salesman', 'Bill Amount', 'Short / Return', 'Collected', 'Balance', 'Pending Reason', 'Follow-up Date']);
+    const params = [];
+    const clauses = ['b.cancelled_at IS NULL'];
+    if (salesmanId) { params.push(salesmanId); clauses.push(`b.salesman_id = $${params.length}`); }
+    if (from) { params.push(from); clauses.push(`b.bill_date >= $${params.length}`); }
+    if (to) { params.push(to); clauses.push(`b.bill_date <= $${params.length}`); }
+    const rows = await q(`
+      SELECT b.invoice_no, b.bill_date, b.amount, b.pending_reason, b.follow_up_date,
+             s.name AS shop_name, s.area AS shop_area, u.code AS salesman_code, u.name AS salesman_name,
+             COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
+             COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount
+      FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
+      WHERE ${clauses.join(' AND ')}
+      ORDER BY b.bill_date ASC, b.invoice_no ASC`, params);
+    for (const b of rows) {
+      const expected = round2(b.amount - b.short_amount);
+      const collected = round2(b.collected_amount);
+      if (collected >= expected - 0.5) continue;
+      sheet.addRow([
+        b.bill_date, b.invoice_no, b.shop_name, b.shop_area || '', `${b.salesman_code} · ${b.salesman_name}`,
+        b.amount, b.short_amount, collected, round2(expected - collected), b.pending_reason || '', b.follow_up_date || '',
+      ]);
+    }
+    styleHeader(sheet);
+    moneyCells(sheet, [6, 7, 8, 9]);
+    autosize(sheet, [12, 18, 28, 16, 22, 14, 14, 14, 14, 28, 14]);
   }
 
   if (report === 'reconciliation' || report === 'cancellations') {
@@ -143,22 +174,22 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
   }
 
   if (report === 'reconciliation' || report === 'shortages') {
-    const sheet = wb.addWorksheet('Shortages');
-    sheet.addRow(['Date', 'Invoice No', 'Shop', 'Salesman', 'Product', 'Qty', 'Rate', 'Amount', 'Reason']);
+    const sheet = wb.addWorksheet('Shortages & Returns');
+    sheet.addRow(['Date', 'Type', 'Invoice No', 'Shop', 'Salesman', 'Product', 'Qty', 'Rate', 'Amount', 'Reason']);
     const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const where = salesmanId ? 'AND si.salesman_id = $3' : '';
     const rows = await q(`
-      SELECT si.short_date, si.product, si.qty, si.rate, si.amount, si.reason, b.invoice_no, s.name AS shop_name,
+      SELECT si.short_date, COALESCE(si.kind, 'shortage') AS kind, si.product, si.qty, si.rate, si.amount, si.reason, b.invoice_no, s.name AS shop_name,
              u.name AS salesman_name, u.code AS salesman_code
       FROM short_items si JOIN bills b ON b.id = si.bill_id JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = si.salesman_id
       WHERE si.short_date BETWEEN $1 AND $2 ${where}
       ORDER BY si.short_date, b.invoice_no`, params);
     for (const r of rows) {
-      sheet.addRow([r.short_date, r.invoice_no, r.shop_name, `${r.salesman_code} · ${r.salesman_name}`, r.product, r.qty, r.rate, r.amount, r.reason]);
+      sheet.addRow([r.short_date, r.kind === 'return' ? 'Return' : 'Shortage', r.invoice_no, r.shop_name, `${r.salesman_code} · ${r.salesman_name}`, r.product, r.qty, r.rate, r.amount, r.reason]);
     }
     styleHeader(sheet);
-    moneyCells(sheet, [7, 8]);
-    autosize(sheet, [12, 18, 28, 22, 28, 8, 10, 12, 32]);
+    moneyCells(sheet, [8, 9]);
+    autosize(sheet, [12, 11, 18, 28, 22, 28, 8, 10, 12, 32]);
   }
 
   if (report === 'reconciliation' || report === 'cash-rollup') {
@@ -311,6 +342,7 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
       ['Online', r.by_mode.online],
       ['Cheque', r.by_mode.cheque],
       ['Credit notes', r.by_mode.credit_note],
+      ['Cash discount (CD)', r.by_mode.cash_discount],
       ['Collected', r.actual],
       ['Variance', r.variance],
     ];
@@ -344,6 +376,26 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
     pdfTable(doc, ['Invoice', 'Date', 'Shop', 'Amount', 'Collected', 'Balance'], rows, [95, 60, 140, 70, 70, 70]);
   }
 
+  if (report === 'pending') {
+    const params = [];
+    const clauses = ['b.cancelled_at IS NULL'];
+    if (salesmanId) { params.push(salesmanId); clauses.push(`b.salesman_id = $${params.length}`); }
+    if (from) { params.push(from); clauses.push(`b.bill_date >= $${params.length}`); }
+    if (to) { params.push(to); clauses.push(`b.bill_date <= $${params.length}`); }
+    const all = await q(`
+      SELECT b.invoice_no, b.bill_date, b.amount, b.pending_reason, s.name AS shop_name, u.code AS salesman_code,
+             COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
+             COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount
+      FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
+      WHERE ${clauses.join(' AND ')}
+      ORDER BY b.bill_date ASC, b.invoice_no ASC`, params);
+    const rows = all
+      .map((b) => ({ ...b, balance: round2(b.amount - b.short_amount - b.collected_amount) }))
+      .filter((b) => b.balance > 0.5)
+      .map((b) => [b.bill_date, b.invoice_no, b.shop_name.slice(0, 26), b.salesman_code, rs(b.balance), (b.pending_reason || '—').slice(0, 28)]);
+    pdfTable(doc, ['Date', 'Invoice', 'Shop', 'Salesman', 'Balance', 'Note'], rows, [60, 88, 130, 58, 70, 114]);
+  }
+
   if (report === 'cancellations') {
     const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const where = salesmanId ? 'AND c.salesman_id = $3' : '';
@@ -361,13 +413,13 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
     const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const where = salesmanId ? 'AND si.salesman_id = $3' : '';
     const rows = await q(`
-      SELECT si.short_date, si.product, si.qty, si.amount, si.reason, b.invoice_no, u.code AS salesman_code
+      SELECT si.short_date, COALESCE(si.kind, 'shortage') AS kind, si.product, si.qty, si.amount, si.reason, b.invoice_no, u.code AS salesman_code
       FROM short_items si JOIN bills b ON b.id = si.bill_id JOIN users u ON u.id = si.salesman_id
       WHERE si.short_date BETWEEN $1 AND $2 ${where}
       ORDER BY si.short_date, b.invoice_no`, params);
-    pdfTable(doc, ['Date', 'Invoice', 'Product', 'Qty', 'Amount', 'Reason'],
-      rows.map((r) => [r.short_date, r.invoice_no, r.product.slice(0, 26), r.qty, rs(r.amount), r.reason.slice(0, 38)]),
-      [58, 88, 120, 35, 65, 140]);
+    pdfTable(doc, ['Date', 'Type', 'Invoice', 'Product', 'Qty', 'Amount', 'Reason'],
+      rows.map((r) => [r.short_date, r.kind === 'return' ? 'Return' : 'Short', r.invoice_no, r.product.slice(0, 22), r.qty, rs(r.amount), r.reason.slice(0, 32)]),
+      [56, 42, 82, 110, 32, 62, 122]);
   }
 
   if (report === 'cash-rollup') {

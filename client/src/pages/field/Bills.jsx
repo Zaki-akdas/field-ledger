@@ -204,15 +204,20 @@ export default function Bills({ mode = 'all' }) {
                   {b.shop_name}
                 </p>
                 <p className="num mt-0.5 truncate text-[11.5px] text-ink-faint">
-                  {b.invoice_no}{b.shop_area ? ` · ${b.shop_area}` : ''}
+                  {b.invoice_no}{b.shop_area ? ` · ${b.shop_area}` : ''}{b.bill_date !== today ? ` · ${dateLabel(b.bill_date)}` : ''}
                 </p>
-                <div className="mt-1.5 flex gap-1.5">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <StatusPill status={b.status} label={{
                     pending: 'Pending', partial: `Part · ₹${money(b.balance)}`, delivered: 'Delivered', cancelled: 'Cancelled',
                   }[b.status]} />
                   {(b.short_amount || 0) > 0 && (
                     <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">
-                      Short ₹{money(b.short_amount)}
+                      Short/Ret ₹{money(b.short_amount)}
+                    </span>
+                  )}
+                  {b.pending_reason && (b.status === 'pending' || b.status === 'partial') && (
+                    <span className="max-w-full truncate rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">
+                      {b.pending_reason}
                     </span>
                   )}
                 </div>

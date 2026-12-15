@@ -164,7 +164,7 @@ router.get('/shortages', async (req, res, next) => {
     const params = salesmanId ? [from, to, salesmanId] : [from, to];
     const where = salesmanId ? 'AND si.salesman_id = $3' : '';
     const rows = await q(`
-      SELECT si.id, si.product, si.qty, si.rate, si.amount, si.reason, si.short_date,
+      SELECT si.id, si.product, si.qty, si.rate, si.amount, si.reason, COALESCE(si.kind, 'shortage') AS kind, si.short_date,
              b.invoice_no, s.name AS shop_name, u.name AS salesman_name, u.code AS salesman_code
       FROM short_items si
       JOIN bills b ON b.id = si.bill_id
@@ -352,6 +352,52 @@ router.get('/bills/pending-summary', async (req, res, next) => {
       range: { from, to },
       salesmen: rows,
       total: { outstanding: totalOutstanding, open: totalOpen },
+    });
+  } catch (err) { next(err); }
+});
+
+/** All unpaid (pending + partial) bills across all dates, oldest first. */
+router.get('/pending-bills', async (req, res, next) => {
+  try {
+    const salesmanId = num(req.query.salesmanId);
+    const status = req.query.status;
+    const from = req.query.from || null;
+    const to = req.query.to || null;
+    const params = [];
+    const clauses = ['b.cancelled_at IS NULL'];
+    if (salesmanId) { params.push(salesmanId); clauses.push(`b.salesman_id = $${params.length}`); }
+    if (from) { params.push(from); clauses.push(`b.bill_date >= $${params.length}`); }
+    if (to) { params.push(to); clauses.push(`b.bill_date <= $${params.length}`); }
+
+    const rows = await q(`
+      SELECT b.*, s.name AS shop_name, s.area AS shop_area, s.owner_name AS shop_owner, s.phone AS shop_phone,
+        u.name AS salesman_name, u.code AS salesman_code,
+        COALESCE(col.collected, 0)::float8 AS collected_amount,
+        COALESCE(sh.short, 0)::float8 AS short_amount,
+        ROUND((b.amount::numeric - COALESCE(sh.short, 0) - COALESCE(col.collected, 0)), 2)::float8 AS balance,
+        CASE WHEN COALESCE(col.collected, 0) <= 0 THEN 'pending' ELSE 'partial' END AS status
+      FROM bills b
+      JOIN shops s ON s.id = b.shop_id
+      JOIN users u ON u.id = b.salesman_id
+      LEFT JOIN (SELECT bill_id, SUM(amount::numeric) AS short FROM short_items GROUP BY bill_id) sh ON sh.bill_id = b.id
+      LEFT JOIN (SELECT bill_id, SUM(amount::numeric) AS collected FROM collections GROUP BY bill_id) col ON col.bill_id = b.id
+      WHERE ${clauses.join(' AND ')}
+        AND COALESCE(col.collected, 0) < b.amount - COALESCE(sh.short, 0) - 0.5
+      ORDER BY b.bill_date ASC, b.id ASC`, params);
+
+    const today = todayISO();
+    const filtered = status && status !== 'all' ? rows.filter((b) => b.status === status) : rows;
+    const overdue = filtered.filter((b) => b.bill_date < today);
+
+    res.json({
+      bills: filtered,
+      summary: {
+        total_count: filtered.length,
+        total_outstanding: round2(filtered.reduce((a, b) => a + Math.max(0, Number(b.balance) || 0), 0)),
+        overdue_count: overdue.length,
+        overdue_amount: round2(overdue.reduce((a, b) => a + Math.max(0, Number(b.balance) || 0), 0)),
+        today,
+      },
     });
   } catch (err) { next(err); }
 });

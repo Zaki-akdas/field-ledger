@@ -140,17 +140,17 @@ export default function PendingBills() {
             col('Balance', (b) => <Money value={b.balance} className="font-medium text-attention" />, 'right', 'grid'),
             col('Bill amt', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Shop', (b) => (
-              <span>
-                <span className="block">{b.shop_name}</span>
+              <span className="block max-w-[155px] xl:max-w-[200px]">
+                <span className="block truncate" title={b.shop_name}>{b.shop_name}</span>
                 {b.pending_reason && (
-                  <span className="block text-[11.5px] text-ink-soft">
+                  <span className="block whitespace-normal text-[11.5px] leading-snug text-ink-soft">
                     {b.pending_reason}{b.follow_up_date ? ` · follow up ${dateLabel(b.follow_up_date)}` : ''}
                   </span>
                 )}
               </span>
             )),
-            col('Salesman', (b) => <span><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>),
-            col('Bill date', (b) => dateLabel(b.bill_date)),
+            col('Salesman', (b) => <span className="block max-w-[120px] xl:max-w-[150px] truncate"><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden lg:table-cell'),
+            col('Bill date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
               <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditing(b); }}>Edit</Btn>
             )),

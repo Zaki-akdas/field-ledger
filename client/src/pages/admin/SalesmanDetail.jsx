@@ -86,10 +86,10 @@ export default function SalesmanDetail() {
             col('Invoice', (b) => b.invoice_no, null, 'top'),
             col('Status', (b) => <Pill tone={TONE[b.status]}>{STATUS_LABEL[b.status]}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
-            col('Collected', (b) => <Money value={b.collected_amount} />, 'right', 'grid'),
+            col('Collected', (b) => <Money value={b.collected_amount} />, 'right', 'grid', null, 'hidden xl:table-cell'),
             col('Balance', (b) => <Money value={b.balance} />, 'right', 'grid'),
-            col('Shop', (b) => b.shop_name),
-            col('Date', (b) => dateLabel(b.bill_date)),
+            col('Shop', (b) => <span className="block max-w-[150px] xl:max-w-[220px] truncate" title={b.shop_name}>{b.shop_name}</span>),
+            col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
               <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                 <Btn size="sm" variant="ghost" aria-label={`Edit ${b.invoice_no}`} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>Edit</Btn>
@@ -119,24 +119,24 @@ export default function SalesmanDetail() {
             col('Invoice', (c) => c.invoice_no, null, 'top'),
             col('Mode', (c) => MODE_LABEL[c.mode], null, 'mid'),
             col('Note', (c) => (
-              <>
+              <span className="block max-w-[180px] whitespace-normal">
                 {c.note && <span>{c.note}</span>}
                 {c.attachment && (
                   <span className="mt-1 block">
                     <AttachmentPhoto name={c.attachment} alt={`${MODE_LABEL[c.mode] || 'Collection'} photo ${c.invoice_no || ''}`.trim()} />
                   </span>
                 )}
-              </>
+              </span>
             ), null, 'mid'),
             col('Amount', (c) => <Money value={c.amount} />, 'right', 'grid'),
-            col('Reference', (c) => c.ref_no || '—'),
+            col('Reference', (c) => c.ref_no || '—', null, null, null, 'hidden xl:table-cell'),
             col('Date', (c) => dateLabel(c.collection_date)),
           ]}
           rows={data.collections}
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-5">
         <div className="min-w-0">
           <SectionTitle hint={`${data.cancellations.length} bills · ₹${money(data.cancellations.reduce((a, c) => a + c.amount, 0))}`}>
             Cancellations

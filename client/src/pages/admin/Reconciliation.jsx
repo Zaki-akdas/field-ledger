@@ -76,7 +76,7 @@ export default function Reconciliation() {
       </Card>        {/* Equal columns: the mode and day tables have similar density, so a
           50/50 split reads balanced — the earlier 1fr/300px split starved the
           day table and left dead whitespace mid-page (usability audit #4). */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <div className="min-w-0">
           <SectionTitle hint="How the money came in">Collected by mode</SectionTitle>
           <ResponsiveTable

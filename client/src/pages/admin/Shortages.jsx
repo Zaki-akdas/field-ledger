@@ -55,7 +55,7 @@ export default function Shortages() {
       />
 
       {loading ? <Loading label="Loading shortages…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
           <ResponsiveTable
             className="max-h-[70vh] overflow-y-auto"
             cols={[
@@ -65,14 +65,14 @@ export default function Shortages() {
                   {s.kind === 'return' ? 'Return' : 'Short'}
                 </Pill>
               ), null, 'mid'),
-              col('Product', (s) => s.product, null, 'mid'),
-              col('Reason', (s) => s.reason, null, 'mid'),
+              col('Product', (s) => <span className="block max-w-[150px] whitespace-normal leading-snug">{s.product}</span>, null, 'mid'),
+              col('Reason', (s) => <span className="block max-w-[150px] whitespace-normal leading-snug">{s.reason}</span>, null, 'mid'),
               col('Amount', (s) => <Money value={s.amount} />, 'right', 'grid'),
               col('Qty', (s) => s.qty, 'right', 'grid'),
               col('Date', (s) => dateLabel(s.short_date)),
-              col('Shop', (s) => s.shop_name),
-              col('Rate', (s) => <Money value={s.rate} paise />),
-              col('Salesman', (s) => <span className="num">{s.salesman_code}</span>),
+              col('Shop', (s) => <span className="block max-w-[160px] truncate" title={s.shop_name}>{s.shop_name}</span>, null, null, null, 'hidden 2xl:table-cell'),
+              col('Rate', (s) => <Money value={s.rate} paise />, 'right', null, null, 'hidden 2xl:table-cell'),
+              col('Salesman', (s) => <span className="num">{s.salesman_code}</span>, null, null, null, 'hidden 2xl:table-cell'),
             ]}
             rows={rows}
             empty={<p className="py-10 text-center text-ink-faint">No shortages or returns reported in this period.</p>}

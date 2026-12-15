@@ -131,14 +131,14 @@ export default function Shops() {
             </label>
           )),
           col('Shop', (s) => (
-            <span>
-              <span className="block text-[13.5px] font-medium">{s.name}</span>
-              {s.area && <span className="text-[11.5px] text-ink-faint">{s.area}</span>}
+            <span className="block max-w-[180px]">
+              <span className="block truncate text-[13.5px] font-medium" title={s.name}>{s.name}</span>
+              {s.area && <span className="block truncate text-[11.5px] text-ink-faint">{s.area}</span>}
             </span>
           ), null, 'top'),
-          col('Owner', (s) => s.owner_name || '—'),
-          col('Phone', (s) => s.phone || '—'),
-          col('Salesman', (s) => s.salesman_code ? <span><span className="num text-ink-faint">{s.salesman_code}</span> {s.salesman_name}</span> : '—'),
+          col('Owner', (s) => <span className="block max-w-[130px] truncate">{s.owner_name || '—'}</span>, null, null, null, 'hidden xl:table-cell'),
+          col('Phone', (s) => s.phone || '—', null, null, null, 'hidden xl:table-cell'),
+          col('Salesman', (s) => s.salesman_code ? <span className="block max-w-[140px] truncate"><span className="num text-ink-faint">{s.salesman_code}</span> {s.salesman_name}</span> : '—', null, null, null, 'hidden lg:table-cell'),
           col('Bills', (s) => <span className="num">{s.bill_count}</span>, 'right'),
           col('Billed', (s) => <Money value={s.billed} />, 'right'),
           col('Actions', (s) => (

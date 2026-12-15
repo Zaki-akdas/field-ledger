@@ -472,7 +472,7 @@ export function ProgressBar({ value, max, tone = 'settled' }) {
  * 'grid' = labelled stat at the card's top right, undefined = footer chips.
  */
 const SPAWN_POS = ['top', 'mid', 'grid'];
-export const col = (label, cell, align, spawn, header) => ({ label, cell, align, spawn, header });
+export const col = (label, cell, align, spawn, header, cls) => ({ label, cell, align, spawn, header, cls });
 
 export function ResponsiveTable({ cols, rows, footer, empty, className = '', rowProps, cardProps, tableWrapProps }) {
   const isSpawn = (c) => SPAWN_POS.includes(c.spawn);
@@ -560,12 +560,12 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
       {/* md+: the table. */}
       <TableWrap {...restTableWrapProps} className={cx('hidden md:block', wrapClassName)}>
         <thead>
-          <tr>{cols.map((c, ci) => <Th key={c.label || `th-${ci}`} align={c.align}>{c.header ? c.header() : c.label}</Th>)}</tr>
+          <tr>{cols.map((c, ci) => <Th key={c.label || `th-${ci}`} align={c.align} className={c.cls}>{c.header ? c.header() : c.label}</Th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={keyOf(r, i)} {...(rowProps ? rowProps(r, i) : {})}>
-              {cols.map((c, ci) => <Td key={c.label || `td-${ci}`} align={c.align}>{c.cell(r, i)}</Td>)}
+              {cols.map((c, ci) => <Td key={c.label || `td-${ci}`} align={c.align} className={c.cls}>{c.cell(r, i)}</Td>)}
             </tr>
           ))}
           {rows.length === 0 && (
@@ -592,7 +592,7 @@ export function TableWrap({ children, className = '' }) {
       aria-label="Data table, scrollable"
       className={cx('overflow-x-auto rounded-xl border border-line bg-surface contain-scroll focus-visible:outline focus-visible:outline-2 focus-visible:outline-line-strong focus-visible:-outline-offset-2', className)}
     >
-      <table className="table-dense min-w-[480px] w-full grow">{children}</table>
+      <table className="table-dense w-full grow">{children}</table>
     </div>
   );
 }

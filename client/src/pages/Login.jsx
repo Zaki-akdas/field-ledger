@@ -43,7 +43,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-surface">
+    <div className="min-h-dvh flex flex-col lg:grid lg:grid-cols-2 bg-surface">
       {/* Quiet top bar on mobile so the screen reads as a product, not a raw form. */}
       <header className="flex items-center justify-between border-b border-line px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2">

@@ -17,11 +17,11 @@ const COLUMNS = [
   { key: 'cancelled_amount', label: 'Cancelled', align: 'right', hide: 'hidden lg:table-cell' },
   { key: 'short_amount', label: 'Short', align: 'right', hide: 'hidden xl:table-cell' },
   { key: 'expected', label: 'Expected', align: 'right' },
-  { key: 'by_mode.cash', label: 'Cash', align: 'right', hide: 'hidden xl:table-cell' },
+  { key: 'by_mode.cash', label: 'Cash', align: 'right', hide: 'hidden 2xl:table-cell' },
   { key: 'collected', label: 'Collected', align: 'right' },
   { key: 'variance', label: 'Variance', align: 'right' },
-  { key: 'day_ended', label: 'Today', align: 'left', hide: 'hidden lg:table-cell' },
-  { key: 'last_activity', label: 'Last entry', align: 'left', hide: 'hidden xl:table-cell' },
+  { key: 'day_ended', label: 'Today', align: 'left', hide: 'hidden xl:table-cell' },
+  { key: 'last_activity', label: 'Last entry', align: 'left', hide: 'hidden 2xl:table-cell' },
 ];
 
 const get = (obj, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), obj);
@@ -172,7 +172,7 @@ export default function Salesmen() {
                   return (
                     <span>
                       <span className="num text-[11.5px] text-ink-faint">{r.code}</span>
-                      <span className="block text-[13.5px] font-medium">{r.name}</span>
+                      <span className="block max-w-[130px] xl:max-w-[180px] truncate text-[13.5px] font-medium" title={r.name}>{r.name}</span>
                     </span>
                   );
                 case 'bill_count': return r.bill_count;
@@ -211,6 +211,7 @@ export default function Salesmen() {
                 {sort.key === c.key && <span className="text-[9px]">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
               </button>
             ),
+            c.hide,
           )),
           col('Actions', (r) => (
             <span className="flex items-center gap-1">

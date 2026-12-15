@@ -188,9 +188,9 @@ export default function Bills() {
             col('Status', (b) => <Pill tone={TONE[b.status]}>{STATUS_LABEL[b.status]}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Balance', (b) => <Money value={b.cancelled_at ? 0 : Math.max(0, b.amount - b.short_amount - b.collected_amount)} />, 'right', 'grid'),
-            col('Shop', (b) => b.shop_name),
-            col('Salesman', (b) => <span><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>),
-            col('Date', (b) => dateLabel(b.bill_date)),
+            col('Shop', (b) => <span className="block max-w-[140px] xl:max-w-[190px] truncate" title={b.shop_name}>{b.shop_name}</span>),
+            col('Salesman', (b) => <span className="block max-w-[140px] truncate"><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden xl:table-cell'),
+            col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
               <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={setDeleting} onPurge={setPurging} />
             )),

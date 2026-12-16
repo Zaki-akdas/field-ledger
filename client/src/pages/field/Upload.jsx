@@ -4,6 +4,7 @@ import { useTitle, downloadTemplate, fileToCompressedDataUrl, newId } from '../.
 import { useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { todayISO, money, dateLabel } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, ErrorNote, Field, Input, SectionTitle, Segmented, Select, Spinner,
 } from '../../components/ui.jsx';
@@ -11,6 +12,7 @@ import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
 
 export default function Upload() {
   useTitle('Add bills');
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { push } = useToast();
   const { online, save } = useSync();
@@ -36,7 +38,7 @@ export default function Upload() {
       fd.append('file', file);
       const data = await api.upload(`/bills/upload?bill_date=${single.bill_date}&use_file_date=${useFileDate ? '1' : '0'}`, fd);
       setResult(data);
-      push(`${data.created} ${data.created === 1 ? 'bill' : 'bills'} added — ₹${money(data.total_amount)} on the route.`, 'success');
+      push(t(data.created === 1 ? '1 bill added — ₹{amount} on the route.' : '{count} bills added — ₹{amount} on the route.', { count: data.created, amount: money(data.total_amount) }), 'success');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -47,9 +49,9 @@ export default function Upload() {
 
   const submitSingle = async () => {
     setError(null);
-    if (!single.invoice_no.trim()) { setError('Enter the invoice number.'); return; }
-    if (!single.shop_name.trim()) { setError('Enter the customer or shop name.'); return; }
-    if (!Number(single.amount) || Number(single.amount) <= 0) { setError('Enter a bill amount greater than zero.'); return; }
+    if (!single.invoice_no.trim()) { setError(t('Enter the invoice number.')); return; }
+    if (!single.shop_name.trim()) { setError(t('Enter the customer or shop name.')); return; }
+    if (!Number(single.amount) || Number(single.amount) <= 0) { setError(t('Enter a bill amount greater than zero.')); return; }
     setBusy(true);
     try {
       const extra = single.file
@@ -76,8 +78,8 @@ export default function Upload() {
         label: `Bill · ${single.invoice_no.trim()} · ₹${money(Number(single.amount))}`,
       });
       push(res.queued
-        ? 'No signal — bill saved on this phone. It will sync on its own.'
-        : `Bill ${single.invoice_no.trim()} added.`, 'success');
+        ? t('No signal — bill saved on this phone. It will sync on its own.')
+        : t('Bill {invoice} added.', { invoice: single.invoice_no.trim() }), 'success');
       setSingle({ invoice_no: '', shop_name: '', area: '', amount: '', bill_date: single.bill_date, file: null });
     } catch (err) {
       setError(err.message);
@@ -88,26 +90,26 @@ export default function Upload() {
 
   return (
     <div>
-      <FieldHeader title="Add bills" back="/field/bills" />
+      <FieldHeader title={t('Add bills')} back="/field/bills" />
 
       <Segmented
         className="mb-4"
         value={mode}
         onChange={setMode}
-        options={[{ value: 'batch', label: 'Batch upload' }, { value: 'single', label: 'One bill' }]}
+        options={[{ value: 'batch', label: t('Batch upload') }, { value: 'single', label: t('One bill') }]}
       />
 
       {mode === 'batch' ? (
         <>
           <Card className="mb-3 p-3.5">
             <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-              <Field label="Dates in sheet">
+              <Field label={t('Dates in sheet')}>
                 <Select value={useFileDate ? 'file' : 'route'} onChange={(e) => setUseFileDate(e.target.value === 'file')}>
-                  <option value="file">Use Date column from file</option>
-                  <option value="route">Book all onto route date</option>
+                  <option value="file">{t('Use Date column from file')}</option>
+                  <option value="route">{t('Book all onto route date')}</option>
                 </Select>
               </Field>
-              <Field label="Route date">
+              <Field label={t('Route date')}>
                 <Input type="date" mono value={single.bill_date} onChange={(e) => setSingle({ ...single, bill_date: e.target.value })} />
               </Field>
             </div>
@@ -121,13 +123,13 @@ export default function Upload() {
               dragging ? 'border-ink bg-paper' : 'border-line-strong bg-surface'
             }`}
           >
-            <p className="text-[15px] font-medium">Drop today’s dispatch sheet here</p>
-            <p className="mt-1 text-[13px] text-ink-soft">Excel, CSV or a CO-SHIP PDF, up to 12 MB</p>
+            <p className="text-[15px] font-medium">{t('Drop today’s dispatch sheet here')}</p>
+            <p className="mt-1 text-[13px] text-ink-soft">{t('Excel, CSV or a CO-SHIP PDF, up to 12 MB')}</p>
             <div className="mt-4 flex justify-center gap-2">
               <Btn variant="primary" size="sm" onClick={() => fileRef.current?.click()} disabled={busy}>
-                {busy ? <Spinner /> : null} Choose file
+                {busy ? <Spinner /> : null} {t('Choose file')}
               </Btn>
-              <Btn size="sm" onClick={downloadTemplate}>Get the template</Btn>
+              <Btn size="sm" onClick={downloadTemplate}>{t('Get the template')}</Btn>
             </div>
             <input
               ref={fileRef}
@@ -139,30 +141,34 @@ export default function Upload() {
           </div>
 
           <div className="mt-4 rounded-xl border border-line bg-surface p-4">
-            <p className="text-[12.5px] font-medium uppercase tracking-wider text-ink-faint">Columns &amp; sheets we read</p>
+            <p className="text-[12.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Columns & sheets we read')}</p>
             <p className="num mt-2 text-[13px] text-ink-soft">Date · Invoice No / Order No · Party Name · Party Phone · Total Amount</p>
             <p className="mt-1.5 text-[12.5px] text-ink-faint">
-              Works with standard dispatch sheets, Vyapar <span className="font-medium text-ink-soft">Sale Report + Item Details</span> workbooks (items attach to each bill automatically), and CO-SHIP PDFs.
+              {t('Works with standard dispatch sheets, Vyapar Sale Report + Item Details workbooks (items attach to each bill automatically), and CO-SHIP PDFs.')}
             </p>
           </div>
 
           {result && (
             <div className="mt-4">
-              <SectionTitle hint={`₹${money(result.total_amount)}${result.items_count ? ` · ${result.items_count} items` : ''} added to the route`}>
-                {result.created} {result.created === 1 ? 'bill' : 'bills'} added
+              <SectionTitle
+                hint={result.items_count
+                  ? t('₹{amount} · {items} added to the route', { amount: money(result.total_amount), items: t('{count} items', { count: result.items_count }) })
+                  : `₹${money(result.total_amount)}`}
+              >
+                {result.created === 1 ? t('1 bill added') : t('{count} bills added', { count: result.created })}
               </SectionTitle>
               {result.skipped.length > 0 && (
                 <div className="overflow-hidden rounded-xl border border-line bg-surface">
                   <p className="border-b border-line bg-attention-tint px-3.5 py-2 text-[12.5px] font-medium text-attention-deep">
-                    {result.skipped.length} {result.skipped.length === 1 ? 'row needs' : 'rows need'} a look
+                    {result.skipped.length === 1 ? t('1 row needs a look') : t('{count} rows need a look', { count: result.skipped.length })}
                   </p>
                   <div className="overflow-x-auto contain-scroll">
                     <table className="table-dense">
                       <thead>
                         <tr>
-                          <th>Row</th>
-                          <th>Invoice</th>
-                          <th>Why</th>
+                          <th>{t('Row')}</th>
+                          <th>{t('Invoice')}</th>
+                          <th>{t('Why')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -188,32 +194,32 @@ export default function Upload() {
                 }}
               >
                 {(result.bills || []).length > 0 && !(result.bills || []).some((b) => b.bill_date === todayISO())
-                  ? `Go to bills (${dateLabel(result.bills[0].bill_date)})`
-                  : 'Go to bills'}
+                  ? t('Go to bills ({date})', { date: dateLabel(result.bills[0].bill_date) })
+                  : t('Go to bills')}
               </Btn>
             </div>
           )}
         </>
       ) : (
         <Card className="p-4 space-y-3">
-          <Field label="Invoice number">
+          <Field label={t('Invoice number')}>
             <Input mono value={single.invoice_no} onChange={(e) => setSingle({ ...single, invoice_no: e.target.value })} placeholder="INV/2026/00353" />
           </Field>
-          <Field label="Customer / shop name">
+          <Field label={t('Customer / shop name')}>
             <Input value={single.shop_name} onChange={(e) => setSingle({ ...single, shop_name: e.target.value })} placeholder="Sharma General Store" />
           </Field>
-          <Field label="Area (optional)">
+          <Field label={t('Area (optional)')}>
             <Input value={single.area} onChange={(e) => setSingle({ ...single, area: e.target.value })} placeholder="Vijay Nagar" />
           </Field>
           <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-            <Field label="Amount">
+            <Field label={t('Amount')}>
               <Input mono inputMode="decimal" value={single.amount} onChange={(e) => setSingle({ ...single, amount: e.target.value })} placeholder="0" />
             </Field>
-            <Field label="Bill date">
+            <Field label={t('Bill date')}>
               <Input type="date" mono value={single.bill_date} onChange={(e) => setSingle({ ...single, bill_date: e.target.value })} />
             </Field>
           </div>
-          <Field label="Photo of the bill (optional)" hint={online ? 'Useful when the invoice number is hard to read.' : 'Photos attach after sync if there’s no signal.'}>
+          <Field label={t('Photo of the bill (optional)')} hint={online ? t('Useful when the invoice number is hard to read.') : t('Photos attach after sync if there’s no signal.')}>
             <input
               type="file"
               accept="image/*,application/pdf"
@@ -222,7 +228,7 @@ export default function Upload() {
             />
           </Field>
           <Btn variant="primary" size="lg" block disabled={busy} onClick={submitSingle}>
-            {busy ? 'Saving…' : 'Add bill'}
+            {busy ? t('Saving…') : t('Add bill')}
           </Btn>
         </Card>
       )}

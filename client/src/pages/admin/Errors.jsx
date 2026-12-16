@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useToast } from '../../lib/context.jsx';
 import { dateLabel, timeLabel, todayISO, shiftISO } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Chips, EmptyState, ErrorNote, Input, Loading, Pill, ResponsiveTable, col, cx,
 } from '../../components/ui.jsx';
@@ -36,6 +37,7 @@ const PAGE_SIZE = 50;
 
 export default function Errors() {
   useTitle('Errors');
+  const { t } = useI18n();
   const { push } = useToast();
   const [source, setSource] = useState('all');
   const [kind, setKind] = useState('all');
@@ -87,7 +89,7 @@ export default function Errors() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      push(`Error log exported as ${format.toUpperCase()}.`, 'success');
+      push(t('Error log exported as {format}.', { format: format.toUpperCase() }), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -99,8 +101,7 @@ export default function Errors() {
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <p className="text-[13px] text-ink-soft">
-          Client crashes and server faults, newest first — <span className="num font-medium">{data ? total : '…'}</span> recorded.
-          Every failed request and render crash lands here automatically.
+          {t('Client crashes and server faults, newest first — {total} recorded. Every failed request and render crash lands here automatically.', { total: data ? total : '…' })}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           <Btn size="sm" onClick={() => exportErrors('csv')} disabled={!!exporting}>CSV</Btn>
@@ -111,7 +112,7 @@ export default function Errors() {
         className="mb-3"
         value={source}
         onChange={(v) => resetPage(() => setSource(v))}
-        options={SOURCES}
+        options={SOURCES.map((s) => ({ ...s, label: t(s.label) }))}
       />
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -119,9 +120,9 @@ export default function Errors() {
           type="search"
           value={searchLive}
           onChange={(e) => setSearchPage(e.target.value)}
-          placeholder="Search message, stack or user code…"
+          placeholder={t('Search message, stack or user code…')}
           className="h-10 min-h-[38px] sm:max-w-xs"
-          aria-label="Search errors"
+          aria-label={t('Search errors')}
         />
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -133,13 +134,13 @@ export default function Errors() {
             )}
             aria-pressed={range.enabled}
           >
-            {range.enabled ? 'Filtered by date' : 'All time'}
+            {range.enabled ? t('Filtered by date') : t('All time')}
           </button>
           {range.enabled && (
             <>
-              <Input type="date" value={range.from} onChange={(e) => resetPage(() => setRange((r) => ({ ...r, from: e.target.value })))} className="h-10 w-[145px] min-h-[38px]" aria-label="From date" />
+              <Input type="date" value={range.from} onChange={(e) => resetPage(() => setRange((r) => ({ ...r, from: e.target.value })))} className="h-10 w-[145px] min-h-[38px]" aria-label={t('From date')} />
               <span className="text-[12px] text-ink-faint">→</span>
-              <Input type="date" value={range.to} onChange={(e) => resetPage(() => setRange((r) => ({ ...r, to: e.target.value })))} className="h-10 w-[145px] min-h-[38px]" aria-label="To date" />
+              <Input type="date" value={range.to} onChange={(e) => resetPage(() => setRange((r) => ({ ...r, to: e.target.value })))} className="h-10 w-[145px] min-h-[38px]" aria-label={t('To date')} />
             </>
           )}
         </div>
@@ -152,19 +153,19 @@ export default function Errors() {
           value={kind}
           onChange={setKindPage}
           options={[
-            { value: 'all', label: 'Every kind' },
-            ...kinds.map((k) => ({ value: k.kind, label: KIND_LABEL[k.kind] || k.kind, count: undefined })),
+            { value: 'all', label: t('Every kind') },
+            ...kinds.map((k) => ({ value: k.kind, label: t(KIND_LABEL[k.kind] || k.kind), count: undefined })),
           ]}
         />
       )}
 
-      {loading ? <Loading label="Loading errors…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
+      {loading ? <Loading label={t('Loading errors…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
         <EmptyState
           icon="🩹"
-          title="No errors recorded"
+          title={t('No errors recorded')}
           body={source !== 'all' || kind !== 'all' || search || range.enabled
-            ? 'Nothing matches these filters — widen the range or clear the search.'
-            : 'Quiet book. Client crashes and server faults will appear here as they happen.'}
+            ? t('Nothing matches these filters — widen the range or clear the search.')
+            : t('Quiet book. Client crashes and server faults will appear here as they happen.')}
         />
       ) : (
         <ResponsiveTable
@@ -177,11 +178,11 @@ export default function Errors() {
               </span>
             ), null, 'top'),
             col('Source', (e) => (
-              <Pill tone={e.source === 'client' ? 'attention' : 'neutral'}>{e.source === 'client' ? 'Phone' : 'Server'}</Pill>
+              <Pill tone={e.source === 'client' ? 'attention' : 'neutral'}>{e.source === 'client' ? t('Phone') : t('Server')}</Pill>
             ), null, 'mid'),
             col('Error', (e) => (
               <span className="block max-w-[420px]">
-                <Pill tone={KIND_TONE[e.kind] || 'neutral'} className="mb-1">{KIND_LABEL[e.kind] || e.kind}</Pill>
+                <Pill tone={KIND_TONE[e.kind] || 'neutral'} className="mb-1">{t(KIND_LABEL[e.kind] || e.kind)}</Pill>
                 <span className="block text-[13px] font-medium leading-snug break-words">{e.message}</span>
                 {e.url && <span className="num block truncate text-[11px] text-ink-faint" title={e.url}>{e.url}</span>}
               </span>
@@ -190,32 +191,34 @@ export default function Errors() {
               <span className="whitespace-nowrap">
                 {e.user_code
                   ? (<><span className="num mr-1.5 text-[11.5px] text-ink-faint">{e.user_code}</span>{e.user_name || ''}</>)
-                  : <span className="text-ink-faint">signed out</span>}
+                  : <span className="text-ink-faint">{t('signed out')}</span>}
               </span>
             )),
             col('More', (e) => (
               e.stack
-                ? <details className="max-w-[360px]"><summary className="cursor-pointer text-[12px] text-ink-soft hover:text-ink">Stack</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-2 text-left text-[10.5px] leading-snug text-ink-soft">{e.stack}</pre></details>
+                ? <details className="max-w-[360px]"><summary className="cursor-pointer text-[12px] text-ink-soft hover:text-ink">{t('Stack')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-2 text-left text-[10.5px] leading-snug text-ink-soft">{e.stack}</pre></details>
                 : <span className="text-ink-faint">—</span>
             )),
           ]}
           rows={entries}
-          empty={<p className="py-10 text-center text-ink-faint">No errors for this filter.</p>}
+          empty={<p className="py-10 text-center text-ink-faint">{t('No errors for this filter.')}</p>}
         />
       )}
 
       {pages > 1 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5">
           <p className="num text-[12.5px] text-ink-soft">
-            Page <span className="font-medium text-ink">{data?.page || page}</span> of{' '}
-            <span className="font-medium text-ink">{pages}</span>
-            {' '}· {total} {total === 1 ? 'report' : 'reports'}
+            {t('Page {page} of {pages} · {items}', {
+              page: data?.page || page,
+              pages,
+              items: total === 1 ? t('1 report') : t('{count} reports', { count: total }),
+            })}
           </p>
           <div className="flex items-center gap-1.5">
-            <Btn size="sm" onClick={() => setPage(1)} disabled={page <= 1}>First</Btn>
-            <Btn size="sm" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}>Prev</Btn>
-            <Btn size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}>Next</Btn>
-            <Btn size="sm" onClick={() => setPage(pages)} disabled={page >= pages}>Last</Btn>
+            <Btn size="sm" onClick={() => setPage(1)} disabled={page <= 1}>{t('First')}</Btn>
+            <Btn size="sm" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}>{t('Prev')}</Btn>
+            <Btn size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}>{t('Next')}</Btn>
+            <Btn size="sm" onClick={() => setPage(pages)} disabled={page >= pages}>{t('Last')}</Btn>
           </div>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, SyncProvider, ToastProvider, useAuth } from './lib/context.jsx';
+import { useI18n } from './lib/i18n.jsx';
 import { Loading } from './components/ui.jsx';
 
 import Login from './pages/Login.jsx';
@@ -36,8 +37,9 @@ import System from './pages/admin/System.jsx';
 
 function Guard({ children, role }) {
   const { user, loading } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
-  if (loading) return <Loading label="Opening your book…" />;
+  if (loading) return <Loading label={t('Opening your book…')} />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   // Forced rotation: a provisioned account must set its own password before
   // anything else in the app opens (the API enforces the same rule).
@@ -57,25 +59,26 @@ function Home() {
 
 function NotFound() {
   const { user } = useAuth();
+  const { t } = useI18n();
   return (
     <div className="mx-auto max-w-md px-6 py-24 text-center">
       <p className="num text-[42px] font-medium text-line-strong">404</p>
-      <h1 className="mt-2 text-[20px] font-semibold">That page isn’t in the book</h1>
-      <p className="mt-1 text-[14px] text-ink-soft">Check the address, or head back to your dashboard.</p>
-      <a href="/" className="mt-5 inline-block rounded-lg bg-ink px-4 py-2.5 text-[14px] font-medium text-paper">Go home</a>
+      <h1 className="mt-2 text-[20px] font-semibold">{t('That page isn’t in the book')}</h1>
+      <p className="mt-1 text-[14px] text-ink-soft">{t('Check the address, or head back to your dashboard.')}</p>
+      <a href="/" className="mt-5 inline-block rounded-lg bg-ink px-4 py-2.5 text-[14px] font-medium text-paper">{t('Go home')}</a>
 
       {/* Minimal footer — present on every screen so the app doesn't feel naked.
           Replace the placeholder links behind real routes/docs when they exist. */}
       {user && (
         <footer className="mt-14 border-t border-line pt-5 text-[11.5px] text-ink-faint">
           <div className="flex flex-col gap-2 text-center">
-            <p className="text-[11px] uppercase tracking-wider text-ink-faint">Field Ledger</p>
-            <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Footer">
+            <p className="text-[11px] uppercase tracking-wider text-ink-faint">{t('Field Ledger')}</p>
+            <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label={t('Footer')}>
               {/* Uncomment real links here when the pages exist: */}
               {/* <a href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</a>
               <a href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</a>
               <a href="/support" className="underline underline-offset-2 hover:text-ink">Support</a> */}
-              <span className="text-ink-faint/60">© 2026 Field Ledger</span>
+              <span className="text-ink-faint/60">© 2026 {t('Field Ledger')}</span>
             </nav>
           </div>
         </footer>

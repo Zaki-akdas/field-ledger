@@ -7,6 +7,7 @@ import { useToast } from '../lib/context.jsx';
 import { useDarkMode } from '../lib/hooks.js';
 import { useRealtime } from '../lib/realtime.js';
 import { useApi } from '../lib/hooks.js';
+import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { Btn, cx, Field, Input, IconBtn, Select, Sheet, Spinner, Money, RefreshButton } from './ui.jsx';
 
 const RangeContext = createContext(null);
@@ -73,10 +74,11 @@ function useUnreadErrors(onErrorsPage) {
 }
 
 function UnreadBadge({ count }) {
+  const { t } = useI18n();
   return (
     <span
       className="num shrink-0 rounded-full bg-attention px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-paper"
-      aria-label={`${count} new error reports`}
+      aria-label={t('{count} new error reports', { count })}
     >
       {count > 99 ? '99+' : count}
     </span>
@@ -141,47 +143,45 @@ function useSystemHealth() {
 }
 
 function HealthDot({ ok, label, detail }) {
+  const { t } = useI18n();
   return (
     <span
       className={cx('h-2 w-2 shrink-0 rounded-full', ok ? 'bg-settled' : 'bg-attention')}
-      title={`${label}: ${detail || (ok ? 'ok' : 'problem')}`}
-      aria-label={`${label}: ${ok ? 'healthy' : 'problem'}`}
+      title={`${label}: ${detail || (ok ? t('ok') : t('problem'))}`}
+      aria-label={`${label}: ${ok ? t('healthy') : t('problem')}`}
       role="img"
     />
   );
 }
 
 function SystemHealth({ health, refreshing, compact = false }) {
+  const { t } = useI18n();
   if (!health?.checks) return null;
   const { database, storage, backup } = health.checks;
   const backupOk = Boolean(backup?.ok && !backup.stale);
   const backupDetail = backup?.age_hours != null
-    ? `${backup.age_hours}h old${backup.stale ? ' — stale' : ''}`
-    : (backup?.error || 'none');
+    ? (backup.stale ? t('{hours}h old — stale', { hours: backup.age_hours }) : t('{hours}h old', { hours: backup.age_hours }))
+    : (backup?.error || t('none'));
   const problems = [database, storage].filter((c) => c && !c.ok).length + (backup && !backupOk ? 1 : 0);
 
-  // Compact (mobile header strip): dots + summary only. The full DB/Storage/
-  // Backup detail block has a natural min-width the 320px header can't give
-  // it — it pushed every admin page +13px past the viewport. The detail
-  // lives one tap away on /admin/system (the summary line links there).
   if (compact) {
     return (
       <div
         className="min-w-0 rounded-lg border border-line bg-surface px-2 py-1.5"
-        aria-label="System health"
+        aria-label={t('System health')}
         aria-busy={refreshing || undefined}
       >
         <div className="flex min-w-0 items-center gap-1">
-          <HealthDot ok={database?.ok} label="Database" detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
-          <HealthDot ok={storage?.ok} label="Storage" detail={storage?.error || storage?.detail} />
-          <HealthDot ok={backupOk} label="Backup" detail={backupDetail} />
+          <HealthDot ok={database?.ok} label={t('Database')} detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
+          <HealthDot ok={storage?.ok} label={t('Storage')} detail={storage?.error || storage?.detail} />
+          <HealthDot ok={backupOk} label={t('Backup')} detail={backupDetail} />
           <Link
             to="/admin/system"
             className={cx('num truncate text-[12px] leading-none font-medium hover:underline', problems > 0 ? 'text-attention-deep' : 'text-settled')}
           >
-            {/* Short on purpose: the 320px strip truncates long summaries to
-                "1…" — two words survive and the dots carry the detail. */}
-            {problems > 0 ? `${problems} issue${problems > 1 ? 's' : ''}` : 'OK'}
+            {problems > 0
+              ? (problems === 1 ? t('{count} issue', { count: problems }) : t('{count} issues', { count: problems }))
+              : t('OK')}
           </Link>
           {refreshing && <Spinner className="h-3 w-3 shrink-0" />}
         </div>
@@ -192,26 +192,23 @@ function SystemHealth({ health, refreshing, compact = false }) {
   return (
     <div
       className={cx(
-        // Quiet by design (usability audit #3): the amber wash made the card
-        // louder than the dashboard it serves. A single muted border — amber
-        // only when something is wrong — carries the same signal.
         'rounded-lg border px-2.5 py-2',
         problems > 0 ? 'border-attention/30 bg-surface' : 'border-line bg-surface',
       )}
-      aria-label="System health"
+      aria-label={t('System health')}
       aria-busy={refreshing || undefined}
     >
       <div className="flex items-center gap-1.5">
-        <HealthDot ok={database?.ok} label="Database" detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
-        <HealthDot ok={storage?.ok} label="Storage" detail={storage?.error || storage?.detail} />
-        <HealthDot ok={backupOk} label="Backup" detail={backupDetail} />
-        {/* 12px floor for body-size text (usability audit #2). Links to the
-            System page, where the drill-down detail lives. */}
+        <HealthDot ok={database?.ok} label={t('Database')} detail={database?.error || (database?.latency_ms != null ? `${database.latency_ms}ms` : '')} />
+        <HealthDot ok={storage?.ok} label={t('Storage')} detail={storage?.error || storage?.detail} />
+        <HealthDot ok={backupOk} label={t('Backup')} detail={backupDetail} />
         <Link
           to="/admin/system"
           className={cx('num text-[12px] leading-none font-medium hover:underline', problems > 0 ? 'text-attention-deep' : 'text-settled')}
         >
-          {problems > 0 ? `${problems} check${problems > 1 ? 's' : ''} need attention` : 'All systems normal'}
+          {problems > 0
+            ? (problems === 1 ? t('{count} check needs attention', { count: problems }) : t('{count} checks need attention', { count: problems }))
+            : t('All systems normal')}
         </Link>
         {refreshing && (
           <span className="ml-auto shrink-0" aria-hidden="true">
@@ -221,23 +218,23 @@ function SystemHealth({ health, refreshing, compact = false }) {
       </div>
       <div className="num mt-1.5 text-[12px] leading-none text-ink-faint">
         <div className="flex items-center justify-between gap-2">
-          <span>DB</span>
+          <span>{t('DB')}</span>
           <span className={cx(database?.ok ? 'text-ink-soft' : 'text-attention-deep font-semibold')}>
             {database?.ok
               ? `${database.latency_ms}ms`
-              : (database?.error || 'down')}
+              : (database?.error || t('down'))}
           </span>
         </div>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span>Storage</span>
+          <span>{t('Storage')}</span>
           <span className={cx(storage?.ok ? 'text-ink-soft' : 'text-attention-deep font-semibold')}>
             {storage?.ok
-              ? (storage.mode === 'remote' ? 'Supabase' : 'Local disk')
-              : (storage?.error || 'down')}
+              ? (storage.mode === 'remote' ? t('Supabase') : t('Local disk'))
+              : (storage?.error || t('down'))}
           </span>
         </div>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span>Backup</span>
+          <span>{t('Backup')}</span>
           <span className={cx(backupOk ? 'text-ink-soft' : 'text-attention-deep font-semibold')}>
             {backupDetail}
           </span>
@@ -248,9 +245,10 @@ function SystemHealth({ health, refreshing, compact = false }) {
 }
 
 function ActiveBadge() {
+  const { t } = useI18n();
   return (
     <span className="ml-1.5 num rounded-full bg-settled-tint px-1.5 py-0.5 text-[10.5px] font-semibold text-settled">
-      Active
+      {t('Active')}
     </span>
   );
 }
@@ -272,6 +270,7 @@ const EXPORT_BY_PATH = {
 const QUIET_ACTION = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors hover:bg-paper';
 
 export default function AdminLayout() {
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { user, logout } = useAuth();
@@ -325,7 +324,7 @@ export default function AdminLayout() {
     setExporting(format);
     try {
       const name = await downloadExport(report, exportParams, format);
-      push(`${format === 'pdf' ? 'PDF' : 'Excel'} file ready — ${name}`, 'success');
+      push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -348,12 +347,13 @@ export default function AdminLayout() {
         <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-[236px] lg:shrink-0 lg:border-r lg:border-line lg:bg-surface lg:flex lg:flex-col lg:overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 lg:block lg:py-5">
             <div>
-              <p className="text-[15px] font-semibold tracking-tight">Field Ledger</p>
-              <p className="hidden lg:block text-[11.5px] text-ink-faint">Back office</p>
+              <p className="text-[15px] font-semibold tracking-tight">{t('Field Ledger')}</p>
+              <p className="hidden lg:block text-[11.5px] text-ink-faint">{t('Back office')}</p>
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
               <SystemHealth health={health} refreshing={refreshing} compact />
-              <IconBtn label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleDark} className="!h-8 !w-8 shrink-0">
+              <LangToggle className="shrink-0" />
+              <IconBtn label={dark ? t('Switch to light mode') : t('Switch to dark mode')} onClick={toggleDark} className="!h-8 !w-8 shrink-0">
                 {dark ? (
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
                 ) : (
@@ -364,10 +364,10 @@ export default function AdminLayout() {
               {/* The 320px mobile strip has no room for padded button chrome —
                   keep it compact and shrinkable here; the styled quiet actions
                   live in the desktop sidebar footer (usability audit #6). */}
-              <button type="button" onClick={logout} className="whitespace-nowrap text-[12px] text-ink-faint underline hover:text-ink">Sign out</button>
+              <button type="button" onClick={logout} className="whitespace-nowrap text-[12px] text-ink-faint underline hover:text-ink">{t('Sign out')}</button>
             </div>
           </div>
-          <nav className="stagger flex gap-0.5 overflow-x-auto px-2 py-2 no-scrollbar snap-x-scroll contain-scroll lg:block lg:flex-1 lg:space-y-0.5 lg:overflow-y-auto lg:px-2 lg:py-3" aria-label="Admin sections">
+          <nav className="stagger flex gap-0.5 overflow-x-auto px-2 py-2 no-scrollbar snap-x-scroll contain-scroll lg:block lg:flex-1 lg:space-y-0.5 lg:overflow-y-auto lg:px-2 lg:py-3" aria-label={t('Admin sections')}>
             {NAV.map((item) => {
               const isActive = item.end
                 ? location.pathname === item.to
@@ -389,7 +389,7 @@ export default function AdminLayout() {
                     ) : (
                       <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-line-strong" aria-hidden="true" />
                     )}
-                    <span className="flex-1">{item.label}</span>
+                    <span className="flex-1">{t(item.label)}</span>
                     {item.to === '/admin/errors' && unreadErrors > 0 ? (
                       <UnreadBadge count={unreadErrors} />
                     ) : null}
@@ -405,7 +405,7 @@ export default function AdminLayout() {
               Right-aligned utility link — it must not read as a page-level action. */}
           <div className="flex justify-end border-t border-line px-4 py-1.5 lg:hidden">
             <button type="button" onClick={() => { setResetWord(''); setResetPassword(''); setResetReason(''); setResetOpen(true); }} className="rounded-md px-2 py-1 text-[12px] text-attention-deep hover:bg-attention-tint transition-colors">
-              Factory reset…
+              {t('Factory reset…')}
             </button>
           </div>
           <div className="hidden lg:block lg:shrink-0 border-t border-line px-4 py-4">
@@ -415,22 +415,22 @@ export default function AdminLayout() {
             {pendingLoading ? (
               <div className="flex items-center gap-2 text-[11.5px] text-ink-faint">
                 <Spinner className="shrink-0 h-3 w-3" />
-                <span>Loading open bills…</span>
+                <span>{t('Loading open bills…')}</span>
               </div>
             ) : pendingSummary?.total ? (
               <Link to="/admin/pending" className="block rounded-lg -mx-1.5 px-1.5 py-1 transition-colors hover:bg-paper text-[11.5px] text-ink-soft">
                 <div className="flex items-center justify-between">
-                  <span className="text-ink-faint">Open bills this period</span>
+                  <span className="text-ink-faint">{t('Open bills this period')}</span>
                   <span className={cx('num font-semibold', pendingSummary.total.open === 0 ? 'text-settled' : pendingSummary.total.outstanding > 0 ? 'text-attention' : 'text-ink')}>
-                    {pendingSummary.total.open} {pendingSummary.total.open === 1 ? 'bill' : 'bills'}
+                    {pendingSummary.total.open === 1 ? t('1 bill') : t('{count} bills', { count: pendingSummary.total.open })}
                   </span>
                 </div>
                 <p className={cx('num mt-0.5', pendingSummary.total.outstanding > 0.5 ? 'text-attention' : 'text-ink-faint')}>
-                  <Money value={pendingSummary.total.outstanding} /> outstanding
+                  <Money value={pendingSummary.total.outstanding} /> {t('outstanding')}
                 </p>
               </Link>
             ) : null}
-            <div className="mt-4 flex items-center gap-2 text-[12.5px] text-ink-faint">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-faint">
               <button
                 type="button"
                 onClick={toggleDark}
@@ -441,14 +441,15 @@ export default function AdminLayout() {
                 ) : (
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
                 )}
-                {dark ? 'Light mode' : 'Dark mode'}
+                {dark ? t('Light mode') : t('Dark mode')}
               </button>
+              <LangToggle variant="quiet" />
             </div>
             <button type="button" onClick={logout} className={cx(QUIET_ACTION, 'mt-1 w-full text-[12.5px] text-ink-faint hover:text-ink')}>
-              Sign out
+              {t('Sign out')}
             </button>
             <button type="button" onClick={() => { setResetWord(''); setResetPassword(''); setResetReason(''); setResetOpen(true); }} className={cx(QUIET_ACTION, 'mt-1 w-full text-[11.5px] text-attention hover:bg-attention-tint')}>
-              Factory reset
+              {t('Factory reset')}
             </button>
           </div>
         </aside>
@@ -460,7 +461,7 @@ export default function AdminLayout() {
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <h1 className="truncate text-[16px] font-semibold tracking-tight lg:text-[17px]">
-                    {NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label || 'Back office'}
+                    {t(NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label || 'Back office')}
                   </h1>
                   <p className="num truncate text-[12px] text-ink-faint">
                     {from === to ? from : `${from} → ${to}`}
@@ -477,7 +478,7 @@ export default function AdminLayout() {
                     </Btn>
                   </div>
                 )}
-                <RefreshButton label="Refresh data" className="shrink-0" />
+                <RefreshButton label={t('Refresh data')} className="shrink-0" />
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -491,24 +492,24 @@ export default function AdminLayout() {
                       activePreset === d ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
                     )}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
-                <span className="px-0.5 text-[12px] text-ink-faint">or</span>
+                <span className="px-0.5 text-[12px] text-ink-faint">{t('or')}</span>
                 <div className="flex flex-1 flex-wrap items-center gap-1.5 min-[480px]:flex-none">
                   <input
                     type="date"
                     value={from}
                     onChange={(e) => setRange({ from: e.target.value })}
                     className="num h-[38px] w-full min-[480px]:w-[130px] rounded-md border border-line bg-surface px-2.5 text-[12.5px] touch-target"
-                    aria-label="From date"
+                    aria-label={t('From date')}
                   />
                   <input
                     type="date"
                     value={to}
                     onChange={(e) => setRange({ to: e.target.value })}
                     className="num h-[38px] w-full min-[480px]:w-[130px] rounded-md border border-line bg-surface px-2.5 text-[12.5px] touch-target"
-                    aria-label="To date"
+                    aria-label={t('To date')}
                   />
                 </div>
               </div>
@@ -521,25 +522,25 @@ export default function AdminLayout() {
         </div>
       </div>
       {/* Factory reset confirmation */}
-      <Sheet open={resetOpen} onClose={() => setResetOpen(false)} title="Factory reset" footer={
+      <Sheet open={resetOpen} onClose={() => setResetOpen(false)} title={t('Factory reset')} footer={
         <>
-          <Btn variant="secondary" block onClick={() => setResetOpen(false)} disabled={resetBusy}>Cancel</Btn>
+          <Btn variant="secondary" block onClick={() => setResetOpen(false)} disabled={resetBusy}>{t('Cancel')}</Btn>
           <Btn block disabled={backupBusy || resetBusy} onClick={async () => {
             setBackupBusy(true);
             try {
               const name = await downloadBackup();
-              push(`Backup saved — ${name}`, 'success');
+              push(t('Backup saved — {name}', { name }), 'success');
             } catch (err) {
               push(err.message, 'error');
             } finally {
               setBackupBusy(false);
             }
-          }}>{backupBusy ? <Spinner /> : null}Download backup</Btn>
+          }}>{backupBusy ? <Spinner /> : null}{t('Download backup')}</Btn>
           <Btn variant="danger" block disabled={resetWord !== 'DELETE' || !resetPassword || !resetReason.trim() || resetBusy} onClick={async () => {
             setResetBusy(true);
             try {
               await api.post('/admin/factory-reset', { confirm: 'DELETE', password: resetPassword, reason: resetReason.trim() });
-              push('All data wiped. Book is empty.', 'success');
+              push(t('All data wiped. Book is empty.'), 'success');
               setResetOpen(false);
               window.location.reload();
             } catch (err) {
@@ -547,17 +548,17 @@ export default function AdminLayout() {
             } finally {
               setResetBusy(false);
             }
-          }}>{resetBusy ? 'Resetting…' : 'Wipe everything'}</Btn>
+          }}>{resetBusy ? t('Resetting…') : t('Wipe everything')}</Btn>
         </>
       }>
-        <p className="text-[13.5px] text-ink-soft mb-3">This permanently deletes <strong>all bills, collections, shops, products, and salesman accounts</strong>. Only admin logins survive.</p>
-        <p className="text-[13.5px] text-ink-soft mb-3"><strong className="text-ink">Download the backup first</strong> — it saves every table as CSV files in one zip, so the book can be restored if needed. Then type <strong className="text-attention">DELETE</strong> and enter your password to confirm.</p>
-        <Input value={resetWord} onChange={(e) => setResetWord(e.target.value)} placeholder="Type DELETE" mono className="border-attention focus:border-attention" />
-        <Field label="Your password" className="mt-3">
-          <Input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} placeholder="Admin password" />
+        <p className="text-[13.5px] text-ink-soft mb-3">{t('This permanently deletes all bills, collections, shops, products, and salesman accounts. Only admin logins survive.')}</p>
+        <p className="text-[13.5px] text-ink-soft mb-3">{t('Download the backup first — it saves every table as CSV files in one zip, so the book can be restored if needed. Then type DELETE and enter your password to confirm.')}</p>
+        <Input value={resetWord} onChange={(e) => setResetWord(e.target.value)} placeholder={t('Type DELETE')} mono className="border-attention focus:border-attention" />
+        <Field label={t('Your password')} className="mt-3">
+          <Input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} placeholder={t('Admin password')} />
         </Field>
-        <Field label="Reason (goes in the audit log)" className="mt-3">
-          <Input value={resetReason} onChange={(e) => setResetReason(e.target.value)} placeholder="e.g. End of season — starting a fresh book" maxLength={300} />
+        <Field label={t('Reason (goes in the audit log)')} className="mt-3">
+          <Input value={resetReason} onChange={(e) => setResetReason(e.target.value)} placeholder={t('e.g. End of season — starting a fresh book')} maxLength={300} />
         </Field>
       </Sheet>
 
@@ -566,14 +567,15 @@ export default function AdminLayout() {
 }
 
 export function SalesmanFilter({ salesmen, value, onChange }) {
+  const { t } = useI18n();
   return (
     <Select
       className="h-9 w-full text-[13px] sm:w-auto sm:max-w-[220px]"
       value={value || ''}
       onChange={(e) => onChange(e.target.value)}
-      aria-label="Filter by salesman"
+      aria-label={t('Filter by salesman')}
     >
-      <option value="">All salesmen</option>
+      <option value="">{t('All salesmen')}</option>
       {(salesmen || []).map((s) => (
         <option key={s.id} value={s.id}>{s.code} · {s.name}</option>
       ))}

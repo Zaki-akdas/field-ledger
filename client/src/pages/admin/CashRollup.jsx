@@ -1,10 +1,12 @@
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { money } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import { Card, ErrorNote, Loading, Money, ResponsiveTable, SectionTitle, col } from '../../components/ui.jsx';
 
 export default function CashRollup() {
   useTitle('Cash rollup');
+  const { t } = useI18n();
   const { from, to, salesmanId, setSalesman } = useRange();
   const { data, loading, error } = useApi(`/admin/cash-rollup?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`);
   const people = useApi('/salesmen');
@@ -13,15 +15,15 @@ export default function CashRollup() {
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <p className="text-[13px] text-ink-soft">
-          Notes and coins collected between <span className="num">{from}</span> and <span className="num">{to}</span> — for planning the bank deposit.
+          {t('Notes and coins collected between {from} and {to} — for planning the bank deposit.', { from, to })}
         </p>
         <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
       </div>
 
-      {loading ? <Loading label="Counting notes…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
+      {loading ? <Loading label={t('Counting notes…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
         <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
           <div>
-            <SectionTitle hint={`₹${money(data.total)} in cash`}>Denominations</SectionTitle>
+            <SectionTitle hint={t('₹{amount} in cash', { amount: money(data.total) })}>{t('Denominations')}</SectionTitle>
             <ResponsiveTable
               cols={[
                 col('Denomination', (d) => <span className="num text-[13.5px] font-medium">₹{d.denom}</span>, null, 'top'),
@@ -29,25 +31,25 @@ export default function CashRollup() {
                 col('Amount', (d) => <Money value={d.amount} />, 'right', 'grid'),
               ]}
               rows={data.rows}
-              empty={<p className="py-8 text-center text-ink-faint">No cash collected in this period.</p>}
+              empty={<p className="py-8 text-center text-ink-faint">{t('No cash collected in this period.')}</p>}
               footer={(
                 <div className="flex items-center justify-between rounded-xl border border-line bg-paper/70 px-3.5 py-2.5">
-                  <span className="text-[12.5px] font-medium">Total</span>
+                  <span className="text-[12.5px] font-medium">{t('Total')}</span>
                   <span className="num text-[13px] font-medium">
-                    {data.rows.reduce((a, r) => a + r.count, 0).toLocaleString('en-IN')} notes · <Money value={data.total} />
+                    {t('{count} notes ·', { count: data.rows.reduce((a, r) => a + r.count, 0).toLocaleString('en-IN') })} <Money value={data.total} />
                   </span>
                 </div>
               )}
             />
             <p className="mt-2 text-[12px] text-ink-faint">
-              This counts cash by the day it was collected, unlike the reconciliation strip which follows bill dates.
+              {t('This counts cash by the day it was collected, unlike the reconciliation strip which follows bill dates.')}
             </p>
           </div>
 
           <div>
-            <SectionTitle hint="What to hand over">Deposit sheet</SectionTitle>
+            <SectionTitle hint={t('What to hand over')}>{t('Deposit sheet')}</SectionTitle>
             <Card className="p-5">
-              <p className="text-[11.5px] uppercase tracking-wider text-ink-faint">Cash in hand</p>
+              <p className="text-[11.5px] uppercase tracking-wider text-ink-faint">{t('Cash in hand')}</p>
               <p className="num mt-1 text-[36px] leading-none font-medium">₹{money(data.total)}</p>
               <div className="mt-5 space-y-2 border-t border-line pt-4">
                 {data.rows.filter((r) => r.count > 0).slice(0, 10).map((r) => (
@@ -64,7 +66,7 @@ export default function CashRollup() {
                 ))}
               </div>
               <p className="mt-5 text-[12.5px] text-ink-faint">
-                Bundle notes of ₹50 and above in packs of 100 for the deposit slip.
+                {t('Bundle notes of ₹50 and above in packs of 100 for the deposit slip.')}
               </p>
             </Card>
           </div>

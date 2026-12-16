@@ -6,6 +6,7 @@ import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { relativeTime } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, DeleteSheet, ErrorNote, Loading, Money, PurgeSheet, ResponsiveTable, Variance, col, cx,
 } from '../../components/ui.jsx';
@@ -28,6 +29,7 @@ const get = (obj, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k
 
 export default function Salesmen() {
   useTitle('Salesmen');
+  const { t } = useI18n();
   const { from, to, salesmanId, setSalesman } = useRange();
   const navigate = useNavigate();
   const [sort, setSort] = useState({ key: 'variance', dir: 'desc' });
@@ -82,7 +84,7 @@ export default function Salesmen() {
     setBusy(true);
     try {
       await api.del(`/admin/salesmen/${deleting.id}`, { body: { reason } });
-      push(`Deleted ${deleting.name}.`, 'success');
+      push(t('Deleted {name}.', { name: deleting.name }), 'success');
       setDeleting(null);
       reload();
       if (people.reload) people.reload();
@@ -98,7 +100,7 @@ export default function Salesmen() {
     setPurgeBusy(true);
     try {
       await api.post(`/admin/salesmen/${purging.id}/purge`, { password, reason });
-      push(`Hard-deleted ${purging.name}. Their whole book is restorable from Trash for 30 days.`, 'success');
+      push(t('Hard-deleted {name}. Their whole book is restorable from Trash for 30 days.', { name: purging.name }), 'success');
       setPurging(null);
       reload();
       if (people.reload) people.reload();
@@ -117,7 +119,12 @@ export default function Salesmen() {
       const r = await api.post('/admin/salesmen/delete', { ids: [...selected], reason });
       const n = r.deleted?.length || 0;
       const skip = r.skipped?.length || 0;
-      push(n ? `Deleted ${n} salesman${n > 1 ? 's' : ''}${skip ? `, skipped ${skip}` : ''}.` : 'Nothing was deleted.', n ? 'success' : 'error');
+      const msg = n
+        ? t(skip
+          ? (n === 1 ? 'Deleted {n} salesman, skipped {skip}.' : 'Deleted {n} salesmen, skipped {skip}.')
+          : (n === 1 ? 'Deleted {n} salesman.' : 'Deleted {n} salesmen.'), { n, skip })
+        : t('Nothing was deleted.');
+      push(msg, n ? 'success' : 'error');
       setSelected(new Set());
       reload();
       if (people.reload) people.reload();
@@ -128,24 +135,23 @@ export default function Salesmen() {
     }
   };
 
-  if (loading) return <Loading label="Adding up salesmen…" />;
+  if (loading) return <Loading label={t('Adding up salesmen…')} />;
   if (error) return <ErrorNote>{error.message}</ErrorNote>;
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-ink-soft">
-          <span className="num font-medium">{(data?.salesmen || []).length}</span> salesmen ·{' '}
-          <span className="num font-medium">{totals.bills}</span> bills in this period
+          {t('{count} salesmen · {bills} bills in this period', { count: (data?.salesmen || []).length, bills: totals.bills })}
         </p>
         <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
       </div>
 
       {selected.size > 0 && (
         <div className="mb-3 flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
-          <span className="font-medium text-red-700 dark:text-red-300">{selected.size} selected</span>
-          <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>Delete selected</Btn>
-          <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Btn>
+          <span className="font-medium text-red-700 dark:text-red-300">{t('{count} selected', { count: selected.size })}</span>
+          <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>{t('Delete selected')}</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('Clear')}</Btn>
         </div>
       )}
 
@@ -157,11 +163,11 @@ export default function Salesmen() {
               checked={selected.has(r.id)}
               onChange={(e) => toggleSelect(r.id, e)}
               className="h-4 w-4 cursor-pointer accent-red-500"
-              aria-label={`Select ${r.code}`}
+              aria-label={t('Select {label}', { label: r.code })}
             />
           ), 'center', 'grid', () => (
             <label className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-              <input type="checkbox" checked={allVisible} onChange={toggleAll} className="h-4 w-4 cursor-pointer accent-red-500" aria-label="Select all" />
+              <input type="checkbox" checked={allVisible} onChange={toggleAll} className="h-4 w-4 cursor-pointer accent-red-500" aria-label={t('Select all')} />
             </label>
           )),
           ...COLUMNS.map((c) => col(
@@ -189,9 +195,9 @@ export default function Salesmen() {
                 case 'variance': return <Variance value={r.variance} />;
                 case 'day_ended':
                   return r.day_ended
-                    ? <span className="text-settled">Ended {r.day_ended}</span>
+                    ? <span className="text-settled">{t('Ended {t}', { t: r.day_ended })}</span>
                     : r.day_started
-                      ? <span className="text-ink-soft">On route since {r.day_started}</span>
+                      ? <span className="text-ink-soft">{t('On route since {t}', { t: r.day_started })}</span>
                       : null;
                 case 'last_activity': return relativeTime(r.last_activity);
                 default: return null;
@@ -207,7 +213,7 @@ export default function Salesmen() {
                 onClick={(e) => { e.stopPropagation(); toggle(c.key); }}
                 className={cx('inline-flex items-center gap-1 hover:text-ink', sort.key === c.key && 'text-ink')}
               >
-                {c.label}
+                {t(c.label)}
                 {sort.key === c.key && <span className="text-[9px]">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
               </button>
             ),
@@ -219,21 +225,21 @@ export default function Salesmen() {
                 size="sm"
                 variant="ghost"
                 className="text-red-500 hover:text-red-700"
-                aria-label={`Delete ${r.code}`}
+                aria-label={t('Delete {label}', { label: r.code })}
                 onClick={(e) => { e.stopPropagation(); setDeleting(r); }}
                 disabled={busy}
               >
-                Delete
+                {t('Delete')}
               </Btn>
               <Btn
                 size="sm"
                 variant="ghost"
                 className="text-red-600 hover:text-red-800"
-                aria-label={`Hard delete ${r.code}`}
+                aria-label={t('Hard delete {label}', { label: r.code })}
                 onClick={(e) => { e.stopPropagation(); setPurging(r); }}
                 disabled={busy}
               >
-                Hard delete
+                {t('Hard delete')}
               </Btn>
             </span>
           )),
@@ -248,10 +254,10 @@ export default function Salesmen() {
         })}
         footer={(
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-xl border border-line bg-paper/70 px-3.5 py-2.5">
-            <span className="text-[12.5px] font-medium">Total · {totals.bills} bills</span>
+            <span className="text-[12.5px] font-medium">{t('Total · {bills} bills', { bills: totals.bills })}</span>
             <span className="text-right text-[12.5px]">
-              <span className="text-ink-faint">expected </span><span className="num font-medium"><Money value={totals.expected} /></span>
-              <span className="ml-3 text-ink-faint">collected </span><span className="num font-medium"><Money value={totals.collected} /></span>
+              <span className="text-ink-faint">{t('expected')} </span><span className="num font-medium"><Money value={totals.expected} /></span>
+              <span className="ml-3 text-ink-faint">{t('collected')} </span><span className="num font-medium"><Money value={totals.collected} /></span>
               <span className="ml-3"><Variance value={totals.variance} /></span>
             </span>
           </div>
@@ -259,16 +265,18 @@ export default function Salesmen() {
       />
 
       <p className="mt-2 text-[12px] text-ink-faint">
-        Click a row to open that salesman's bills, collections, cancellations and shortages.
+        {t("Click a row to open that salesman's bills, collections, cancellations and shortages.")}
       </p>
 
       <DeleteSheet
         open={!!deleting || bulkDeleting}
         onClose={() => { setDeleting(null); setBulkDeleting(false); }}
-        title={deleting ? `Delete ${deleting.name} (${deleting.code})?` : `Delete ${selected.size} salesman${selected.size > 1 ? 's' : ''}?`}
+        title={deleting
+          ? t('Delete {name} ({code})?', { name: deleting.name, code: deleting.code })
+          : t(selected.size === 1 ? 'Delete {count} salesman?' : 'Delete {count} salesmen?', { count: selected.size })}
         description={deleting
-          ? 'The salesman account is removed. This cannot be undone from the app.'
-          : 'Salesmen with bills will be skipped.'}
+          ? t('The salesman account is removed. This cannot be undone from the app.')
+          : t('Salesmen with bills will be skipped.')}
         onConfirm={deleting ? handleDelete : handleBulkDelete}
         busy={busy}
       />
@@ -276,8 +284,8 @@ export default function Salesmen() {
       <PurgeSheet
         open={!!purging}
         onClose={() => setPurging(null)}
-        title={`Hard delete ${purging?.name || ''}?`}
-        description={purging ? `Salesman ${purging.name} (${purging.code}) and their entire book are removed permanently — every bill, collection, shortage, cancellation, change record and their login. This cannot be undone.` : ''}
+        title={t('Hard delete {name}?', { name: purging?.name || '' })}
+        description={purging ? t('Salesman {name} ({code}) and their entire book are removed permanently — every bill, collection, shortage, cancellation, change record and their login. This cannot be undone.', { name: purging.name, code: purging.code }) : ''}
         onConfirm={handlePurge}
         busy={purgeBusy}
       />

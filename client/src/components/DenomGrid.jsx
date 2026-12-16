@@ -1,4 +1,5 @@
 import { cx, money } from './ui.jsx';
+import { useI18n } from '../lib/i18n.jsx';
 
 export const NOTES = [500, 200, 100, 50, 20, 10];
 export const COINS = [20, 10, 5, 2, 1];
@@ -19,6 +20,8 @@ export function totalOf(counts) {
 }
 
 function Tile({ denom, count, onChange, tone }) {
+  const { t } = useI18n();
+  const toneLabel = t(tone);
   const set = (n) => onChange(Math.max(0, Math.min(9999, n)));
   return (
     <div className={cx(
@@ -40,7 +43,7 @@ function Tile({ denom, count, onChange, tone }) {
           className="h-11 w-10 shrink-0 text-lg leading-none text-ink-soft hover:bg-paper hover:text-ink active:bg-paper disabled:opacity-30 touch-target no-select"
           onClick={() => set(count - 1)}
           disabled={!count}
-          aria-label={`One fewer ${denom} ${tone}`}
+          aria-label={t('One fewer {denom} {tone}', { denom, tone: toneLabel })}
         >
           −
         </button>
@@ -53,13 +56,13 @@ function Tile({ denom, count, onChange, tone }) {
             const raw = e.target.value.replace(/\D/g, '');
             set(raw === '' ? 0 : Number(raw));
           }}
-          aria-label={`Number of ${denom} ${tone}s`}
+          aria-label={t('Number of {denom} {tone}s', { denom, tone: toneLabel })}
         />
         <button
           type="button"
           className="h-11 w-10 shrink-0 text-lg leading-none text-ink-soft hover:bg-paper hover:text-ink active:bg-paper touch-target no-select"
           onClick={() => set((count || 0) + 1)}
-          aria-label={`One more ${denom} ${tone}`}
+          aria-label={t('One more {denom} {tone}', { denom, tone: toneLabel })}
         >
           +
         </button>
@@ -73,6 +76,7 @@ function Tile({ denom, count, onChange, tone }) {
  * note value, running total above.
  */
 export default function DenomGrid({ counts, onChange, className = '' }) {
+  const { t } = useI18n();
   return (
     <div className={className}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -80,7 +84,7 @@ export default function DenomGrid({ counts, onChange, className = '' }) {
           <Tile key={`n${d}`} denom={d} tone="note" count={counts[d] || 0} onChange={(n) => onChange({ ...counts, [d]: n })} />
         ))}
       </div>
-      <p className="mb-1.5 mt-3 text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">Coins</p>
+      <p className="mb-1.5 mt-3 text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Coins')}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {COINS.map((d) => (
           <Tile key={`c${d}`} denom={d} tone="coin" count={counts[d] || 0} onChange={(n) => onChange({ ...counts, [d]: n })} />

@@ -13,6 +13,7 @@ import './index.css';
 
 import App from './App.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import { I18nProvider } from './lib/i18n.jsx';
 import { reportError } from './lib/errorReport.js';
 
 // Global nets: anything outside React's tree (event handlers, async promises,
@@ -52,10 +53,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ErrorBoundary>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </ErrorBoundary>
+    <I18nProvider>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ErrorBoundary>
+    </I18nProvider>
   </React.StrictMode>,
 );

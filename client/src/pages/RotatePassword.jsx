@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/context.jsx';
 import { api } from '../lib/api.js';
+import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { Btn, ErrorNote, Field, Input } from '../components/ui.jsx';
 
 /**
@@ -12,6 +13,7 @@ import { Btn, ErrorNote, Field, Input } from '../components/ui.jsx';
  */
 export default function RotatePassword() {
   const { user, setUser } = useAuth();
+  const { t } = useI18n();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -24,7 +26,7 @@ export default function RotatePassword() {
     e.preventDefault();
     setError(null);
     if (next !== confirm) {
-      setError('The two new passwords do not match. Re-enter them.');
+      setError(t('The two new passwords do not match. Re-enter them.'));
       return;
     }
     setBusy(true);
@@ -42,15 +44,17 @@ export default function RotatePassword() {
   return (
     <div className="min-h-dvh flex items-center justify-center bg-surface px-5 py-10">
       <div className="w-full max-w-sm anim-rise">
-        <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint">Field Ledger</p>
-        <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-ink">Set your own password</h1>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint">{t('Field Ledger')}</p>
+          <LangToggle />
+        </div>
+        <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-ink">{t('Set your own password')}</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">
-          Your account starts with an office-issued password. Choose a new one before
-          using the app — nothing else works until you do.
+          {t('Your account starts with an office-issued password. Choose a new one before using the app — nothing else works until you do.')}
         </p>
 
         <form onSubmit={submit} className="mt-6 space-y-5">
-          <Field label="Current password" hint="The one the office gave you.">
+          <Field label={t('Current password')} hint={t('The one the office gave you.')}>
             <Input
               type="password"
               value={current}
@@ -59,7 +63,7 @@ export default function RotatePassword() {
               required
             />
           </Field>
-          <Field label="New password" hint="At least 6 characters. Avoid the old defaults.">
+          <Field label={t('New password')} hint={t('At least 6 characters. Avoid the old defaults.')}>
             <Input
               type="password"
               value={next}
@@ -69,7 +73,7 @@ export default function RotatePassword() {
               required
             />
           </Field>
-          <Field label="Repeat new password">
+          <Field label={t('Repeat new password')}>
             <Input
               type="password"
               value={confirm}
@@ -83,7 +87,7 @@ export default function RotatePassword() {
           <ErrorNote>{error}</ErrorNote>
 
           <Btn type="submit" variant="primary" size="lg" block disabled={busy}>
-            {busy ? 'Saving…' : 'Save password'}
+            {busy ? t('Saving…') : t('Save password')}
           </Btn>
         </form>
       </div>

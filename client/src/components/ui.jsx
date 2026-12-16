@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { money, money2 } from '../lib/format.js';
 import { broadcastRefresh, useBodyScrollLock, useEscape } from '../lib/hooks.js';
+import { useI18n } from '../lib/i18n.jsx';
 
 export { money, money2 };
 
@@ -124,7 +125,9 @@ export function IconBtn({ label, children, className = '', ...rest }) {
  * every mounted useApi hook hears, so one tap refetches the whole screen —
  * no full page reload.
  */
-export function RefreshButton({ label = 'Refresh data', className = '' }) {
+export function RefreshButton({ label, className = '' }) {
+  const { t } = useI18n();
+  const text = label || t('Refresh data');
   const [spinning, setSpinning] = useState(false);
   const onRefresh = () => {
     if (spinning) return;
@@ -137,8 +140,8 @@ export function RefreshButton({ label = 'Refresh data', className = '' }) {
     <button
       type="button"
       onClick={onRefresh}
-      aria-label={label}
-      title={label}
+      aria-label={text}
+      title={text}
       className={cx(
         'inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink active:scale-95',
         className,
@@ -170,6 +173,7 @@ export function RefreshButton({ label = 'Refresh data', className = '' }) {
  * call, so a stolen session alone can never wipe records.
  */
 export function PurgeSheet({ open, onClose, title, description, onConfirm, busy }) {
+  const { t } = useI18n();
   const [word, setWord] = useState('');
   const [password, setPassword] = useState('');
   const [reason, setReason] = useState('');
@@ -182,7 +186,7 @@ export function PurgeSheet({ open, onClose, title, description, onConfirm, busy 
       title={title}
       footer={(
         <>
-          <Btn variant="secondary" block disabled={busy} onClick={close}>Cancel</Btn>
+          <Btn variant="secondary" block disabled={busy} onClick={close}>{t('Cancel')}</Btn>
           <Btn
             variant="danger"
             block
@@ -192,25 +196,23 @@ export function PurgeSheet({ open, onClose, title, description, onConfirm, busy 
             }}
           >
             {busy ? <Spinner /> : null}
-            Delete forever
+            {t('Delete forever')}
           </Btn>
         </>
       )}
     >
       <div className="space-y-3">
         <ErrorNote>
-          This is a hard delete. Every linked record goes with it from the
-          live ledger — but a full snapshot waits in the Trash bin for 30
-          days, so you can still put it back if this was a mistake.
+          {t('This is a hard delete. Every linked record goes with it from the live ledger — but a full snapshot waits in the Trash bin for 30 days, so you can still put it back if this was a mistake.')}
         </ErrorNote>
         <p className="text-[14px] text-ink-soft">{description}</p>
-        <Field label="Reason (goes in the audit log)">
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Duplicate entry, wrong shop" maxLength={300} />
+        <Field label={t('Reason (goes in the audit log)')}>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('e.g. Duplicate entry, wrong shop')} maxLength={300} />
         </Field>
-        <Field label={`Type PURGE to enable the button`}>
+        <Field label={t('Type PURGE to enable the button')}>
           <Input value={word} onChange={(e) => setWord(e.target.value.toUpperCase())} placeholder="PURGE" autoCapitalize="characters" className="font-mono" />
         </Field>
-        <Field label="Your password">
+        <Field label={t('Your password')}>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
         </Field>
       </div>
@@ -224,6 +226,7 @@ export function PurgeSheet({ open, onClose, title, description, onConfirm, busy 
  * collect anything.
  */
 export function DeleteSheet({ open, onClose, title, description, onConfirm, busy }) {
+  const { t } = useI18n();
   const [reason, setReason] = useState('');
   const ready = reason.trim().length > 0;
   const close = () => { setReason(''); onClose(); };
@@ -234,7 +237,7 @@ export function DeleteSheet({ open, onClose, title, description, onConfirm, busy
       title={title}
       footer={(
         <>
-          <Btn variant="secondary" block disabled={busy} onClick={close}>Cancel</Btn>
+          <Btn variant="secondary" block disabled={busy} onClick={close}>{t('Cancel')}</Btn>
           <Btn
             variant="danger"
             block
@@ -244,15 +247,15 @@ export function DeleteSheet({ open, onClose, title, description, onConfirm, busy
             }}
           >
             {busy ? <Spinner /> : null}
-            Delete
+            {t('Delete')}
           </Btn>
         </>
       )}
     >
       <div className="space-y-3">
         {description && <p className="text-[14px] text-ink-soft">{description}</p>}
-        <Field label="Reason (goes in the audit log)">
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Entered twice by mistake" maxLength={300} autoFocus />
+        <Field label={t('Reason (goes in the audit log)')}>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('e.g. Entered twice by mistake')} maxLength={300} autoFocus />
         </Field>
       </div>
     </Sheet>
@@ -327,10 +330,11 @@ export function Spinner({ className = '' }) {
   );
 }
 
-export function Loading({ label = 'Loading…' }) {
+export function Loading({ label }) {
+  const { t } = useI18n();
   return (
     <div className="flex items-center justify-center gap-2 py-10 text-sm text-ink-faint">
-      <Spinner /> {label}
+      <Spinner /> {label || t('Loading…')}
     </div>
   );
 }
@@ -475,6 +479,7 @@ const SPAWN_POS = ['top', 'mid', 'grid'];
 export const col = (label, cell, align, spawn, header, cls) => ({ label, cell, align, spawn, header, cls });
 
 export function ResponsiveTable({ cols, rows, footer, empty, className = '', rowProps, cardProps, tableWrapProps }) {
+  const { t } = useI18n();
   const isSpawn = (c) => SPAWN_POS.includes(c.spawn);
   // Only 'top' columns may be the card's primary line — a 'grid' col (e.g. the
   // row checkbox) must never hijack it, or the real primary never renders.
@@ -512,7 +517,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
           <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 sm:gap-x-5">
             {labelledStats.map((c, si) => (
               <div key={c.label || `stat-${si}`}>
-                <p className="text-[10.5px] uppercase tracking-wider text-ink-faint">{c.label}</p>
+                <p className="text-[10.5px] uppercase tracking-wider text-ink-faint">{t(c.label)}</p>
                 <div className="num text-right text-[13px]">{c.cell(r, i)}</div>
               </div>
             ))}
@@ -525,7 +530,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
             const cell = c.cell(r, i);
             // Skip placeholder chips so cards stay tight when a field is empty.
             if (cell == null || cell === '—' || cell === '') return null;
-            if (c.label === 'Actions') {
+            if (c.label === 'Actions' || c.label === t('Actions')) {
               return (
                 <div key={`act-${ri}`} className="w-full pt-1">
                   {cell}
@@ -534,7 +539,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
             }
             return (
               <span key={c.label || `rest-${ri}`} className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft">
-                <span className="shrink-0 text-ink-faint">{c.label}</span>
+                <span className="shrink-0 text-ink-faint">{t(c.label)}</span>
                 <span className="min-w-0 truncate">{cell}</span>
               </span>
             );
@@ -560,7 +565,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
       {/* md+: the table. */}
       <TableWrap {...restTableWrapProps} className={cx('hidden md:block', wrapClassName)}>
         <thead>
-          <tr>{cols.map((c, ci) => <Th key={c.label || `th-${ci}`} align={c.align} className={c.cls}>{c.header ? c.header() : c.label}</Th>)}</tr>
+          <tr>{cols.map((c, ci) => <Th key={c.label || `th-${ci}`} align={c.align} className={c.cls}>{c.header ? c.header() : t(c.label)}</Th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
@@ -582,6 +587,7 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
 }
 
 export function TableWrap({ children, className = '' }) {
+  const { t } = useI18n();
   // tabIndex=0: a scrollable region must be keyboard-operable (WCAG 2.1.1 / 2.1.3
   // — axe rule "scrollable-region-focusable"); without it, keyboard users cannot
   // scroll clipped tables. role="region" + aria-label expose it to AT.
@@ -589,7 +595,7 @@ export function TableWrap({ children, className = '' }) {
     <div
       tabIndex={0}
       role="region"
-      aria-label="Data table, scrollable"
+      aria-label={t('Data table, scrollable')}
       className={cx('overflow-x-auto rounded-xl border border-line bg-surface contain-scroll focus-visible:outline focus-visible:outline-2 focus-visible:outline-line-strong focus-visible:-outline-offset-2', className)}
     >
       <table className="table-dense w-full grow">{children}</table>

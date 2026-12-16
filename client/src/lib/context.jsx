@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, getToken, setToken, ApiError, ping } from './api.js';
 import * as outbox from './outbox.js';
 import { readResults, clearResults } from './mirror.js';
+import { translate } from './i18n.jsx';
 
 const AuthContext = createContext(null);
 const ToastContext = createContext(null);
@@ -135,9 +136,9 @@ export function ToastProvider({ children }) {
                 type="button"
                 onClick={() => dismiss(t.id)}
                 className="opacity-60 hover:opacity-100 text-xs font-medium shrink-0"
-                aria-label="Dismiss"
+                aria-label={translate('Dismiss')}
               >
-                Dismiss
+                {translate('Dismiss')}
               </button>
             </div>
           </div>
@@ -187,9 +188,13 @@ export function SyncProvider({ children }) {
       if (ok.length) outbox.remove(ok);
       if (failed.length) for (const f of failed) outbox.markError([f.id], f.error);
       if (ok.length && failed.length === 0) {
-        push?.(`${ok.length} offline ${ok.length === 1 ? 'entry was' : 'entries were'} synced.`, 'success');
+        push?.(ok.length === 1
+          ? translate('1 offline entry was synced.')
+          : translate('{count} offline entries were synced.', { count: ok.length }), 'success');
       } else if (failed.length) {
-        push?.(`${failed.length} ${failed.length === 1 ? 'entry needs' : 'entries need'} attention — ${failed[0].error}`, 'error');
+        push?.(failed.length === 1
+          ? translate('1 entry needs attention — {error}', { error: failed[0].error })
+          : translate('{count} entries need attention — {error}', { count: failed.length, error: failed[0].error }), 'error');
       }
     })();
     return () => { alive = false; };
@@ -215,10 +220,14 @@ export function SyncProvider({ children }) {
       setLastResult(result);
       if (ok.length && failed.length === 0) setLastSyncedAt(Date.now());
       if (ok.length && toast.current) {
-        toast.current(`${ok.length} ${ok.length === 1 ? 'entry' : 'entries'} synced.`, 'success');
+        toast.current(ok.length === 1
+          ? translate('1 entry synced.')
+          : translate('{count} entries synced.', { count: ok.length }), 'success');
       }
       if (failed.length && toast.current) {
-        toast.current(`${failed.length} ${failed.length === 1 ? 'entry needs' : 'entries need'} attention — ${failed[0].error}`, 'error');
+        toast.current(failed.length === 1
+          ? translate('1 entry needs attention — {error}', { error: failed[0].error })
+          : translate('{count} entries need attention — {error}', { count: failed.length, error: failed[0].error }), 'error');
       }
       return result;
     } catch (err) {
@@ -259,7 +268,7 @@ export function SyncProvider({ children }) {
     const onUpdated = () => {
       if (sessionStorage.getItem('field-ledger:sw-updated')) return;
       sessionStorage.setItem('field-ledger:sw-updated', '1');
-      toast.current?.('App updated — it will load fresh next time you open it.');
+      toast.current?.(translate('App updated — it will load fresh next time you open it.'));
     };
     window.addEventListener('field-ledger:sw-updated', onUpdated);
     return () => window.removeEventListener('field-ledger:sw-updated', onUpdated);

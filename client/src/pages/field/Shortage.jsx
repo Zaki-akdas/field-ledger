@@ -4,6 +4,7 @@ import { useApi, useTitle, newId } from '../../lib/hooks.js';
 import { useSync, useToast } from '../../lib/context.jsx';
 import { money, money2 } from '../../lib/format.js';
 import { originOf, originState } from '../../lib/fieldBack.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import { Btn, Card, ErrorNote, Field, Input, Loading, Select, cx } from '../../components/ui.jsx';
 import { FieldHeader } from '../../components/FieldLayout.jsx';
 
@@ -34,6 +35,7 @@ export default function Shortage({ mode = 'shortage' }) {
   const reasons = isReturn ? RETURN_REASONS : SHORTAGE_REASONS;
   const { id } = useParams();
   useTitle(isReturn ? 'Return materials' : 'Report shortage');
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const back = originOf(location);
@@ -81,10 +83,10 @@ export default function Shortage({ mode = 'shortage' }) {
 
   const submit = async () => {
     const filled = items.filter((i) => i.product.trim());
-    if (filled.length === 0) { setError(isReturn ? 'Name the product being returned.' : 'Name the product that came up short.'); return; }
+    if (filled.length === 0) { setError(t(isReturn ? 'Name the product being returned.' : 'Name the product that came up short.')); return; }
     for (const i of filled) {
-      if (!Number(i.qty) || Number(i.qty) <= 0) { setError(`Enter a quantity for ${i.product}.`); return; }
-      if (!i.reason) { setError(`Say why ${i.product} was ${isReturn ? 'returned' : 'short'}.`); return; }
+      if (!Number(i.qty) || Number(i.qty) <= 0) { setError(t('Enter a quantity for {product}.', { product: i.product })); return; }
+      if (!i.reason) { setError(t(isReturn ? 'Say why {product} was returned.' : 'Say why {product} was short.', { product: i.product })); return; }
     }
     setError(null);
     setBusy(true);
@@ -102,8 +104,8 @@ export default function Shortage({ mode = 'shortage' }) {
         label: `${isReturn ? 'Return' : 'Shortage'} · ${bill?.invoice_no} · ₹${money(total)}`,
       });
       push(result.queued
-        ? `No signal — ${isReturn ? 'return' : 'shortage'} saved on this phone. It will sync on its own.`
-        : `${isReturn ? 'Return recorded' : 'Shortage reported'} — ₹${money(total)} off ${bill?.invoice_no}.`, 'success');
+        ? t(isReturn ? 'No signal — return saved on this phone. It will sync on its own.' : 'No signal — shortage saved on this phone. It will sync on its own.')
+        : t(isReturn ? 'Return recorded — ₹{amount} off {invoice}.' : 'Shortage reported — ₹{amount} off {invoice}.', { amount: money(total), invoice: bill?.invoice_no }), 'success');
       navigate(`/field/bills/${id}`, { replace: true, state: originState(back) });
     } catch (err) {
       setError(err.message);
@@ -112,23 +114,25 @@ export default function Shortage({ mode = 'shortage' }) {
     }
   };
 
-  if (loading) return <Loading label="Opening bill…" />;
-  if (!bill) return <div className="py-10"><ErrorNote>Bill not found.</ErrorNote></div>;
+  if (loading) return <Loading label={t('Opening bill…')} />;
+  if (!bill) return <div className="py-10"><ErrorNote>{t('Bill not found.')}</ErrorNote></div>;
+
+  const actionTitle = t(isReturn ? 'Return materials' : 'Report shortage');
 
   return (
     <div className="pb-28">
-      <FieldHeader title={bill ? `${isReturn ? 'Return materials' : 'Report shortage'} · ${bill.invoice_no}` : (isReturn ? 'Return materials' : 'Report shortage')} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
+      <FieldHeader title={bill ? `${actionTitle} · ${bill.invoice_no}` : actionTitle} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
 
       <Card className="p-4">
         <p className="num text-[13.5px] text-ink-soft">{bill.invoice_no} · {bill.shop_name}</p>
         <p className="mt-2 text-[13px] text-ink-soft">
-          {isReturn
+          {t(isReturn
             ? 'Returned materials are deducted from what you’re expected to collect on this bill.'
-            : 'Short items are deducted from what you’re expected to collect on this bill.'}
+            : 'Short items are deducted from what you’re expected to collect on this bill.')}
         </p>
         {orderItems.length > 0 && (
           <div className="mt-3 border-t border-line pt-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Tap an item from this order</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Tap an item from this order')}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {orderItems.map((it) => (
                 <button
@@ -149,44 +153,44 @@ export default function Shortage({ mode = 'shortage' }) {
         {items.map((item, idx) => (
           <Card key={idx} className="p-4">
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-[12px] font-semibold uppercase tracking-wider text-ink-faint">Item {idx + 1}</p>
+              <p className="text-[12px] font-semibold uppercase tracking-wider text-ink-faint">{t('Item {n}', { n: idx + 1 })}</p>
               {items.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setItems((l) => l.filter((_, i) => i !== idx))}
                   className="text-[12.5px] text-attention underline"
                 >
-                  Remove
+                  {t('Remove')}
                 </button>
               )}
             </div>
             <div className="space-y-3">
-              <Field label="Product">
+              <Field label={t('Product')}>
                 <Input
                   list="product-list"
                   value={item.product}
                   onChange={(e) => update(idx, { product: e.target.value })}
                   onBlur={(e) => pickProduct(idx, e.target.value)}
-                  placeholder="Start typing a product name"
+                  placeholder={t('Start typing a product name')}
                 />
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Quantity">
+                <Field label={t('Quantity')}>
                   <Input mono inputMode="decimal" value={item.qty} onChange={(e) => update(idx, { qty: e.target.value })} placeholder="0" />
                 </Field>
-                <Field label="Rate">
+                <Field label={t('Rate')}>
                   <Input mono inputMode="decimal" value={item.rate} onChange={(e) => update(idx, { rate: e.target.value })} placeholder="0" />
                 </Field>
               </div>
-              <Field label="Reason">
+              <Field label={t('Reason')}>
                 <Select value={item.reason} onChange={(e) => update(idx, { reason: e.target.value })}>
-                  <option value="">Select a reason…</option>
-                  {reasons.map((r) => <option key={r}>{r}</option>)}
+                  <option value="">{t('Select a reason…')}</option>
+                  {reasons.map((r) => <option key={r} value={r}>{t(r)}</option>)}
                 </Select>
               </Field>
               {(Number(item.qty) || 0) > 0 && (
                 <p className="text-right text-[13px] text-ink-soft">
-                  Amount <span className="num text-[15px] font-medium">₹{money2((Number(item.qty) || 0) * (Number(item.rate) || 0))}</span>
+                  {t('Amount')} <span className="num text-[15px] font-medium">₹{money2((Number(item.qty) || 0) * (Number(item.rate) || 0))}</span>
                 </p>
               )}
             </div>
@@ -201,7 +205,7 @@ export default function Shortage({ mode = 'shortage' }) {
         </datalist>
 
         <Btn variant="secondary" block onClick={() => setItems((l) => [...l, blankItem()])}>
-          Add another item
+          {t('Add another item')}
         </Btn>
       </div>
 
@@ -210,11 +214,11 @@ export default function Shortage({ mode = 'shortage' }) {
       <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur lg:bottom-[calc(88px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[560px] px-4 py-3 lg:max-w-[760px]">
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="text-[12.5px] text-ink-soft">{isReturn ? 'Total returned' : 'Total shortage'}</span>
+            <span className="text-[12.5px] text-ink-soft">{t(isReturn ? 'Total returned' : 'Total shortage')}</span>
             <span className={cx('num text-[20px] font-medium', total > 0 && 'text-attention')}>₹{money2(total)}</span>
           </div>
           <Btn variant="danger" size="lg" block disabled={busy || total <= 0} onClick={submit}>
-            {busy ? 'Saving…' : `${isReturn ? 'Record return' : 'Report shortage'} · ₹${money(total)}`}
+            {busy ? t('Saving…') : `${t(isReturn ? 'Record return' : 'Report shortage')} · ₹${money(total)}`}
           </Btn>
         </div>
       </div>

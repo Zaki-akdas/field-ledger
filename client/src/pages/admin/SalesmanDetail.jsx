@@ -6,6 +6,7 @@ import { useRange } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { money, dateLabel, MODE_LABEL, STATUS_LABEL } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, DeleteSheet, ErrorNote, Loading, Money, Pill, ResponsiveTable, SectionTitle, Variance, col, cx,
 } from '../../components/ui.jsx';
@@ -21,6 +22,7 @@ export default function SalesmanDetail() {
   const from = params.get('from') || rangeFrom;
   const to = params.get('to') || rangeTo;
   useTitle('Salesman');
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null); // bill pending reason-prompted delete
@@ -40,11 +42,11 @@ export default function SalesmanDetail() {
 
   const onEdited = (bill, changed) => {
     setEditing(null);
-    push(changed.length ? `Saved — ${changed.map((c) => c.label).join(', ')} updated, change recorded.` : 'No changes to save.', 'success');
+    push(changed.length ? t('Saved — {fields} updated, change recorded.', { fields: changed.map((c) => c.label).join(', ') }) : t('No changes to save.'), 'success');
     reload();
   };
 
-  if (loading) return <Loading label="Opening salesman…" />;
+  if (loading) return <Loading label={t('Opening salesman…')} />;
   if (error) return <ErrorNote>{error.message}</ErrorNote>;
 
   const r = data.reconciliation;
@@ -59,15 +61,15 @@ export default function SalesmanDetail() {
           <p className="text-[13px] text-ink-soft">{s.phone}</p>
         </div>
         <button type="button" onClick={goBack} className="text-[13px] font-medium text-ink underline underline-offset-4">
-          ← {adminBackLabel(backTo) || 'All salesmen'}
+          ← {t(adminBackLabel(backTo) || 'All salesmen')}
         </button>
       </div>
 
       <Card className="grid grid-cols-1 gap-0 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x divide-line">
         {[
-          { label: 'Expected', value: <Money value={r.expected} />, sub: `${money(r.billed)} billed − ${money(r.cancelled_amount)} cancelled − ${money(r.short_amount)} short` },
-          { label: 'Collected', value: <Money value={r.actual} />, sub: `Cash ${money(r.by_mode.cash)} · online ${money(r.by_mode.online)} · cheque ${money(r.by_mode.cheque)} · CN ${money(r.by_mode.credit_note)} · CD ${money(r.by_mode.cash_discount || 0)}`, tone: 'text-settled' },
-          { label: 'Variance', value: <Variance value={r.variance} />, sub: `${r.bill_count} bills · ${r.cancelled_count} cancelled`, tone: Math.abs(r.variance) < 1 ? 'text-settled' : 'text-attention' },
+          { label: t('Expected'), value: <Money value={r.expected} />, sub: t('Billed {billed} · cancelled {cancelled} · short {short}', { billed: money(r.billed), cancelled: money(r.cancelled_amount), short: money(r.short_amount) }) },
+          { label: t('Collected'), value: <Money value={r.actual} />, sub: t('Cash {cash} · online {online} · cheque {cheque} · CN {cn} · CD {cd}', { cash: money(r.by_mode.cash), online: money(r.by_mode.online), cheque: money(r.by_mode.cheque), cn: money(r.by_mode.credit_note), cd: money(r.by_mode.cash_discount || 0) }), tone: 'text-settled' },
+          { label: t('Variance'), value: <Variance value={r.variance} />, sub: t('{count} bills · {cancelled} cancelled', { count: r.bill_count, cancelled: r.cancelled_count }), tone: Math.abs(r.variance) < 1 ? 'text-settled' : 'text-attention' },
         ].map((h) => (
           <div key={h.label} className="px-4 py-3.5 sm:px-5 sm:py-4">
             <p className="text-[11.5px] font-medium uppercase tracking-[0.12em] text-ink-faint">{h.label}</p>
@@ -78,13 +80,13 @@ export default function SalesmanDetail() {
       </Card>
 
       <div>
-        <SectionTitle hint={`${data.bills.length} bills`}>Bills on the route</SectionTitle>
+        <SectionTitle hint={data.bills.length === 1 ? t('1 bill') : t('{count} bills', { count: data.bills.length })}>{t('Bills on the route')}</SectionTitle>
         <ResponsiveTable
           className="max-h-[70vh] overflow-y-auto"
           tableWrapProps={{ className: 'max-h-[420px] overflow-y-auto' }}
           cols={[
             col('Invoice', (b) => b.invoice_no, null, 'top'),
-            col('Status', (b) => <Pill tone={TONE[b.status]}>{STATUS_LABEL[b.status]}</Pill>, null, 'mid'),
+            col('Status', (b) => <Pill tone={TONE[b.status]}>{t(STATUS_LABEL[b.status])}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Collected', (b) => <Money value={b.collected_amount} />, 'right', 'grid', null, 'hidden xl:table-cell'),
             col('Balance', (b) => <Money value={b.balance} />, 'right', 'grid'),
@@ -92,8 +94,8 @@ export default function SalesmanDetail() {
             col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
               <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                <Btn size="sm" variant="ghost" aria-label={`Edit ${b.invoice_no}`} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>Edit</Btn>
-                <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" aria-label={`Delete ${b.invoice_no}`} onClick={(e) => { e.stopPropagation(); setDeleting(b); }}>Delete</Btn>
+                <Btn size="sm" variant="ghost" aria-label={t('Edit {invoice}', { invoice: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>{t('Edit')}</Btn>
+                <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" aria-label={t('Delete {label}', { label: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setDeleting(b); }}>{t('Delete')}</Btn>
               </div>
             )),
           ]}
@@ -103,7 +105,7 @@ export default function SalesmanDetail() {
             onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditing(b); } },
             tabIndex: 0,
             role: 'button',
-            'aria-label': `Edit ${b.invoice_no}`,
+            'aria-label': t('Edit {invoice}', { invoice: b.invoice_no }),
             className: 'cursor-pointer',
           })}
           cardProps={() => ({ className: 'cursor-pointer anim-press' })}
@@ -111,19 +113,19 @@ export default function SalesmanDetail() {
       </div>
 
       <div>
-        <SectionTitle hint={`${data.collections.length} entries`}>Collection entries</SectionTitle>
+        <SectionTitle hint={data.collections.length === 1 ? t('1 entry') : t('{count} entries', { count: data.collections.length })}>{t('Collection entries')}</SectionTitle>
         <ResponsiveTable
           className="max-h-[70vh] overflow-y-auto"
           tableWrapProps={{ className: 'max-h-[420px] overflow-y-auto' }}
           cols={[
             col('Invoice', (c) => c.invoice_no, null, 'top'),
-            col('Mode', (c) => MODE_LABEL[c.mode], null, 'mid'),
+            col('Mode', (c) => t(MODE_LABEL[c.mode] || c.mode), null, 'mid'),
             col('Note', (c) => (
               <span className="block max-w-[180px] whitespace-normal">
                 {c.note && <span>{c.note}</span>}
                 {c.attachment && (
                   <span className="mt-1 block">
-                    <AttachmentPhoto name={c.attachment} alt={`${MODE_LABEL[c.mode] || 'Collection'} photo ${c.invoice_no || ''}`.trim()} />
+                    <AttachmentPhoto name={c.attachment} alt={`${t(MODE_LABEL[c.mode] || 'Collection')}${c.invoice_no ? ` · ${c.invoice_no}` : ''}`} />
                   </span>
                 )}
               </span>
@@ -138,49 +140,49 @@ export default function SalesmanDetail() {
 
       <div className="grid gap-5">
         <div className="min-w-0">
-          <SectionTitle hint={`${data.cancellations.length} bills · ₹${money(data.cancellations.reduce((a, c) => a + c.amount, 0))}`}>
-            Cancellations
+          <SectionTitle hint={t('{count} bills · ₹{amount}', { count: data.cancellations.length, amount: money(data.cancellations.reduce((a, c) => a + c.amount, 0)) })}>
+            {t('Cancellations')}
           </SectionTitle>
           <ResponsiveTable
             cols={[
               col('Invoice', (c) => c.invoice_no, null, 'top'),
-              col('Reason', (c) => c.reason, null, 'mid'),
+              col('Reason', (c) => t(c.reason), null, 'mid'),
               col('Amount', (c) => <Money value={c.amount} />, 'right', 'grid'),
               col('Date', (c) => dateLabel(c.cancel_date)),
               col('Shop', (c) => c.shop_name),
             ]}
             rows={data.cancellations}
-            empty={<Card className="p-5 text-[13.5px] text-ink-faint">Nothing cancelled in this period.</Card>}
+            empty={<Card className="p-5 text-[13.5px] text-ink-faint">{t('Nothing cancelled in this period.')}</Card>}
           />
         </div>
 
         <div className="min-w-0">
-          <SectionTitle hint={`${data.shortages.length} lines · ₹${money(data.shortages.reduce((a, c) => a + c.amount, 0))}`}>
-            Shortages
+          <SectionTitle hint={t('{count} lines · ₹{amount}', { count: data.shortages.length, amount: money(data.shortages.reduce((a, c) => a + c.amount, 0)) })}>
+            {t('Shortages')}
           </SectionTitle>
           <ResponsiveTable
             cols={[
               col('Product', (s) => s.product, null, 'top'),
-              col('Reason', (s) => s.reason, null, 'mid'),
+              col('Reason', (s) => t(s.reason), null, 'mid'),
               col('Amount', (s) => <Money value={s.amount} />, 'right', 'grid'),
               col('Qty', (s) => s.qty, 'right', 'grid'),
               col('Date', (s) => dateLabel(s.short_date)),
             ]}
             rows={data.shortages}
-            empty={<Card className="p-5 text-[13.5px] text-ink-faint">No short items reported in this period.</Card>}
+            empty={<Card className="p-5 text-[13.5px] text-ink-faint">{t('No short items reported in this period.')}</Card>}
           />
         </div>
       </div>
 
       {data.sessions.length > 0 && (
         <div>
-          <SectionTitle>Day log</SectionTitle>
+          <SectionTitle>{t('Day log')}</SectionTitle>
           <Card className="divide-y divide-line">
             {data.sessions.map((sess) => (
               <div key={sess.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-[13.5px]">
                 <span className="num">{dateLabel(sess.work_date)}</span>
                 <span className="num text-ink-soft">
-                  {sess.started_at ? String(sess.started_at).slice(11, 16) : '—'} → {sess.ended_at ? String(sess.ended_at).slice(11, 16) : 'open'}
+                  {sess.started_at ? String(sess.started_at).slice(11, 16) : '—'} → {sess.ended_at ? String(sess.ended_at).slice(11, 16) : t('open')}
                 </span>
                 {sess.closing_note && <span className="text-ink-soft">{sess.closing_note}</span>}
               </div>
@@ -194,12 +196,12 @@ export default function SalesmanDetail() {
       <DeleteSheet
         open={!!deleting}
         onClose={() => setDeleting(null)}
-        title={deleting ? `Delete ${deleting.invoice_no}?` : ''}
-        description={deleting ? 'The bill is removed from the ledger. This cannot be undone from the app.' : ''}
+        title={deleting ? t('Delete {invoice}?', { invoice: deleting.invoice_no }) : ''}
+        description={deleting ? t('The bill is removed from the ledger. This cannot be undone from the app.') : ''}
         onConfirm={async (reason) => {
           try {
             await api.del(`/admin/bills/${deleting.id}`, { body: { reason } });
-            push(`Deleted ${deleting.invoice_no}`, 'success');
+            push(t('Deleted {invoice}', { invoice: deleting.invoice_no }), 'success');
             setDeleting(null);
             reload();
           } catch (err) {

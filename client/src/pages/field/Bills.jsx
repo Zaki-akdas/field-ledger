@@ -4,6 +4,7 @@ import { useApi, useTitle } from '../../lib/hooks.js';
 import { useAuth } from '../../lib/context.jsx';
 import { todayISO, money, dateLabel } from '../../lib/format.js';
 import { originState } from '../../lib/fieldBack.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, StatusPill, cx } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
 
@@ -26,6 +27,7 @@ function readSavedView(key) {
 }
 
 export default function Bills({ mode = 'all' }) {
+  const { t } = useI18n();
   const collectOnly = mode === 'collect';
   useTitle(collectOnly ? 'To collect' : "Today's bills");
   const { user } = useAuth();
@@ -93,15 +95,15 @@ export default function Bills({ mode = 'all' }) {
     };
   }, [data]);
 
-  const scopeLabel = scope === 'today' ? 'today' : 'overall';
+  const scopeLabel = scope === 'today' ? t('today') : t('overall');
 
   return (
     <div>
       <FieldHeader
-        title={collectOnly ? 'To collect' : "Today's bills"}
+        title={collectOnly ? t('To collect') : t("Today's bills")}
         right={(
           <Link to="/field/upload" className="text-[13px] font-medium text-ink-soft underline underline-offset-4">
-            Add
+            {t('Add')}
           </Link>
         )}
       />
@@ -110,9 +112,9 @@ export default function Bills({ mode = 'all' }) {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search shop or invoice"
+          placeholder={t('Search shop or invoice')}
           className="h-11 min-h-[44px]"
-          aria-label="Search bills"
+          aria-label={t('Search bills')}
         />
         <Btn
           size="sm"
@@ -120,7 +122,7 @@ export default function Bills({ mode = 'all' }) {
           className="h-11 min-h-[44px] shrink-0"
           aria-pressed={scope === 'all'}
         >
-          {scope === 'today' ? 'Today' : 'All dates'}
+          {scope === 'today' ? t('Today') : t('All dates')}
         </Btn>
       </div>
 
@@ -129,38 +131,38 @@ export default function Bills({ mode = 'all' }) {
         value={status}
         onChange={setStatus}
         options={[
-          { value: 'all', label: 'All', count: counts.all },
-          { value: 'open', label: 'Open', count: counts.open },
-          { value: 'delivered', label: 'Delivered', count: counts.delivered },
-          { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+          { value: 'all', label: t('All'), count: counts.all },
+          { value: 'open', label: t('Open'), count: counts.open },
+          { value: 'delivered', label: t('Delivered'), count: counts.delivered },
+          { value: 'cancelled', label: t('Cancelled'), count: counts.cancelled },
         ]}
       />
 
       {!collectOnly && !loading && (data?.bills || []).length > 0 && (
-        <div className="mb-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:gap-2.5" aria-label={`${scope === 'today' ? "Today's" : 'Overall'} summary`}>
+        <div className="mb-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:gap-2.5" aria-label={scope === 'today' ? t("Today's summary") : t('Overall summary')}>
           <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">
-              {scope === 'today' ? "Today's" : 'Overall'} billed
+              {scope === 'today' ? t("Today's billed") : t('Overall billed')}
             </p>
             <p className="num mt-1 text-[17px] leading-none font-semibold sm:text-[19px]">₹{money(summary.billed)}</p>
             <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
-              {summary.count} {summary.count === 1 ? 'bill' : 'bills'}{summary.cancelled ? ` · ${summary.cancelled} cancelled` : ''}
+              {summary.count === 1 ? t('1 bill') : t('{count} bills', { count: summary.count })}{summary.cancelled ? ` · ${t('{count} cancelled', { count: summary.cancelled })}` : ''}
             </p>
           </div>
           <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">Collected</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Collected')}</p>
             <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.collected > 0 ? 'text-settled' : ''}`}>
               ₹{money(summary.collected)}
             </p>
             <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">{scopeLabel}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">Outstanding</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Outstanding')}</p>
             <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.outstanding > 0.5 ? 'text-attention' : ''}`}>
               ₹{money(summary.outstanding)}
             </p>
             <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
-              {counts.open} open{summary.outstanding <= 0.5 ? ' · all closed' : ''}
+              {t('{count} open', { count: counts.open })}{summary.outstanding <= 0.5 ? ` ${t('· all closed')}` : ''}
             </p>
           </div>
         </div>
@@ -168,27 +170,29 @@ export default function Bills({ mode = 'all' }) {
 
       <ErrorNote className="mb-3">{error?.message}</ErrorNote>
 
-      {loading ? <Loading label="Loading bills…" /> : bills.length === 0 ? (
+      {loading ? <Loading label={t('Loading bills…')} /> : bills.length === 0 ? (
         <EmptyState
           title={q
-            ? `Nothing matches “${q}”`
+            ? t('Nothing matches “{q}”', { q })
             : scope === 'today' && otherDateBills.length > 0
-              ? `No bills dated today (${dateLabel(today)})`
+              ? t('No bills dated today ({date})', { date: dateLabel(today) })
               : status === 'open'
-                ? 'Nothing left to collect'
-                : 'No bills yet — upload today’s batch to start'}
+                ? t('Nothing left to collect')
+                : t('No bills yet — upload today’s batch to start')}
           body={q
-            ? 'Check the spelling or clear the search.'
+            ? t('Check the spelling or clear the search.')
             : scope === 'today' && otherDateBills.length > 0
-              ? `You have ${otherDateBills.length} ${otherDateBills.length === 1 ? 'bill' : 'bills'} on earlier dates (newest: ${dateLabel(otherDateBills[0].bill_date)}).`
+              ? t(otherDateBills.length === 1
+                ? 'You have {count} bill on earlier dates (newest: {date}).'
+                : 'You have {count} bills on earlier dates (newest: {date}).', { count: otherDateBills.length, date: dateLabel(otherDateBills[0].bill_date) })
               : status === 'open'
-                ? 'Every bill on this list is closed. New ones will appear here.'
-                : 'Drop in the Excel sheet from dispatch, or add a bill by hand.'}
+                ? t('Every bill on this list is closed. New ones will appear here.')
+                : t('Drop in the Excel sheet from dispatch, or add a bill by hand.')}
           action={q
-            ? <Btn size="sm" onClick={() => setQ('')}>Clear search</Btn>
+            ? <Btn size="sm" onClick={() => setQ('')}>{t('Clear search')}</Btn>
             : scope === 'today' && otherDateBills.length > 0
-              ? <Btn variant="primary" size="sm" onClick={() => setScope('all')}>Show all dates</Btn>
-              : <Link to="/field/upload"><Btn variant="primary" size="sm">Upload bills</Btn></Link>}
+              ? <Btn variant="primary" size="sm" onClick={() => setScope('all')}>{t('Show all dates')}</Btn>
+              : <Link to="/field/upload"><Btn variant="primary" size="sm">{t('Upload bills')}</Btn></Link>}
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -208,11 +212,11 @@ export default function Bills({ mode = 'all' }) {
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <StatusPill status={b.status} label={{
-                    pending: 'Pending', partial: `Part · ₹${money(b.balance)}`, delivered: 'Delivered', cancelled: 'Cancelled',
+                    pending: t('Pending'), partial: t('Part · ₹{amount}', { amount: money(b.balance) }), delivered: t('Delivered'), cancelled: t('Cancelled'),
                   }[b.status]} />
                   {(b.short_amount || 0) > 0 && (
                     <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">
-                      Short/Ret ₹{money(b.short_amount)}
+                      {t('Short/Ret ₹{amount}', { amount: money(b.short_amount) })}
                     </span>
                   )}
                   {b.pending_reason && (b.status === 'pending' || b.status === 'partial') && (
@@ -227,7 +231,7 @@ export default function Bills({ mode = 'all' }) {
                   ₹{money(b.amount)}
                 </p>
                 {(b.collected_amount || 0) > 0 && b.status !== 'delivered' && (
-                  <p className="num text-[11.5px] text-settled">₹{money(b.collected_amount)} in</p>
+                  <p className="num text-[11.5px] text-settled">{t('₹{amount} in', { amount: money(b.collected_amount) })}</p>
                 )}
               </div>
               <svg viewBox="0 0 24 24" width="16" height="16" className="shrink-0 text-ink-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

@@ -4,6 +4,7 @@ import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { money, dateLabel, STATUS_LABEL } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Chips, DeleteSheet, ErrorNote, Input, Loading, Money, Pill, PurgeSheet, ResponsiveTable, col,
 } from '../../components/ui.jsx';
@@ -12,18 +13,19 @@ import BillEditSheet from '../../components/BillEditSheet.jsx';
 const TONE = { delivered: 'settled', partial: 'attention', pending: 'neutral', cancelled: 'attention' };
 
 /** Shared action buttons rendered below each mobile card and inside the table. */
-function BillActions({ b, busy, onEdit, onDelete, onPurge }) {
+function BillActions({ b, busy, onEdit, onDelete, onPurge, t }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-      <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); onEdit(b); }}>Edit</Btn>
-      <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={(e) => { e.stopPropagation(); onDelete(b); }} disabled={busy}>Delete</Btn>
-      <Btn size="sm" variant="ghost" className="text-red-600 hover:text-red-800" onClick={(e) => { e.stopPropagation(); onPurge(b); }} disabled={busy}>Hard delete</Btn>
+      <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); onEdit(b); }}>{t('Edit')}</Btn>
+      <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={(e) => { e.stopPropagation(); onDelete(b); }} disabled={busy}>{t('Delete')}</Btn>
+      <Btn size="sm" variant="ghost" className="text-red-600 hover:text-red-800" onClick={(e) => { e.stopPropagation(); onPurge(b); }} disabled={busy}>{t('Hard delete')}</Btn>
     </div>
   );
 }
 
 export default function Bills() {
   useTitle('Bills');
+  const { t } = useI18n();
   const { from, to, salesmanId, setSalesman } = useRange();
   const [status, setStatus] = useState('all');
   const [q, setQ] = useState('');
@@ -40,7 +42,7 @@ export default function Bills() {
 
   const onEdited = (bill, changed) => {
     setEditing(null);
-    push(changed.length ? `Saved — ${changed.map((c) => c.label).join(', ')} updated, change recorded.` : 'No changes to save.', 'success');
+    push(changed.length ? t('Saved — {fields} updated, change recorded.', { fields: changed.map((c) => c.label).join(', ') }) : t('No changes to save.'), 'success');
     reload();
   };
 
@@ -91,7 +93,7 @@ export default function Bills() {
     setBusy(true);
     try {
       await api.del(`/admin/bills/${deleting.id}`, { body: { reason } });
-      push(`Deleted ${deleting.invoice_no}.`, 'success');
+      push(t('Deleted {invoice}.', { invoice: deleting.invoice_no }), 'success');
       setDeleting(null);
       reload();
     } catch (err) {
@@ -106,7 +108,7 @@ export default function Bills() {
     setPurgeBusy(true);
     try {
       await api.post(`/admin/bills/${purging.id}/purge`, { password, reason });
-      push(`Hard-deleted ${purging.invoice_no}. Restorable from Trash for 30 days.`, 'success');
+      push(t('Hard-deleted {invoice}. Restorable from Trash for 30 days.', { invoice: purging.invoice_no }), 'success');
       setPurging(null);
       reload();
     } catch (err) {
@@ -124,7 +126,12 @@ export default function Bills() {
       const r = await api.post('/admin/bills/delete', { ids: [...selected], reason });
       const n = r.deleted?.length || 0;
       const skip = r.skipped?.length || 0;
-      push(n ? `Deleted ${n} bill${n > 1 ? 's' : ''}${skip ? `, skipped ${skip}` : ''}.` : 'Nothing was deleted.', n ? 'success' : 'error');
+      const msg = n
+        ? t(skip
+          ? (n === 1 ? 'Deleted {n} bill, skipped {skip}.' : 'Deleted {n} bills, skipped {skip}.')
+          : (n === 1 ? 'Deleted {n} bill.' : 'Deleted {n} bills.'), { n, skip })
+        : t('Nothing was deleted.');
+      push(msg, n ? 'success' : 'error');
       setSelected(new Set());
       reload();
     } catch (err) {
@@ -137,20 +144,20 @@ export default function Bills() {
   return (
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoice, shop, salesman" className="h-11 w-full min-h-[44px] sm:max-w-[280px] sm:flex-1 sm:h-9 sm:min-h-0" aria-label="Search bills" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search invoice, shop, salesman')} className="h-11 w-full min-h-[44px] sm:max-w-[280px] sm:flex-1 sm:h-9 sm:min-h-0" aria-label={t('Search bills')} />
         <div className="flex flex-wrap items-center gap-2">
           <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
           <span className="text-[12.5px] text-ink-faint">
-            <span className="num">{bills.length}</span> bills · ₹<span className="num">{money(total)}</span> billed
+            {bills.length === 1 ? t('1 bill') : t('{count} bills', { count: bills.length })} · ₹<span className="num">{money(total)}</span> {t('billed')}
           </span>
         </div>
       </div>
 
       {selected.size > 0 && (
         <div className="mb-3 flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
-          <span className="font-medium text-red-700 dark:text-red-300">{selected.size} selected</span>
-          <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>Delete selected</Btn>
-          <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Btn>
+          <span className="font-medium text-red-700 dark:text-red-300">{t('{count} selected', { count: selected.size })}</span>
+          <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>{t('Delete selected')}</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('Clear')}</Btn>
         </div>
       )}
 
@@ -159,15 +166,15 @@ export default function Bills() {
         value={status}
         onChange={setStatus}
         options={[
-          { value: 'all', label: 'All', count: counts.all },
-          { value: 'pending', label: 'Pending', count: counts.pending },
-          { value: 'partial', label: 'Part collected', count: counts.partial },
-          { value: 'delivered', label: 'Delivered', count: counts.delivered },
-          { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+          { value: 'all', label: t('All'), count: counts.all },
+          { value: 'pending', label: t('Pending'), count: counts.pending },
+          { value: 'partial', label: t('Part collected'), count: counts.partial },
+          { value: 'delivered', label: t('Delivered'), count: counts.delivered },
+          { value: 'cancelled', label: t('Cancelled'), count: counts.cancelled },
         ]}
       />
 
-      {loading ? <Loading label="Loading bills…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
+      {loading ? <Loading label={t('Loading bills…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
         <ResponsiveTable
           className="max-h-[70vh] overflow-y-auto"
           cols={[
@@ -177,22 +184,22 @@ export default function Bills() {
                 checked={selected.has(b.id)}
                 onChange={(e) => toggleSelect(b.id, e)}
                 className="h-4 w-4 cursor-pointer accent-red-500"
-                aria-label={`Select ${b.invoice_no}`}
+                aria-label={t('Select {label}', { label: b.invoice_no })}
               />
             ), 'center', 'grid', () => (
               <label className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-                <input type="checkbox" checked={allVisible} onChange={toggleAll} className="h-4 w-4 cursor-pointer accent-red-500" aria-label="Select all" />
+                <input type="checkbox" checked={allVisible} onChange={toggleAll} className="h-4 w-4 cursor-pointer accent-red-500" aria-label={t('Select all')} />
               </label>
             )),
             col('Invoice', (b) => b.invoice_no, null, 'top'),
-            col('Status', (b) => <Pill tone={TONE[b.status]}>{STATUS_LABEL[b.status]}</Pill>, null, 'mid'),
+            col('Status', (b) => <Pill tone={TONE[b.status]}>{t(STATUS_LABEL[b.status])}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Balance', (b) => <Money value={b.cancelled_at ? 0 : Math.max(0, b.amount - b.short_amount - b.collected_amount)} />, 'right', 'grid'),
             col('Shop', (b) => <span className="block max-w-[140px] xl:max-w-[190px] truncate" title={b.shop_name}>{b.shop_name}</span>),
             col('Salesman', (b) => <span className="block max-w-[140px] truncate"><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden xl:table-cell'),
             col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
-              <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={setDeleting} onPurge={setPurging} />
+              <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={setDeleting} onPurge={setPurging} t={t} />
             )),
           ]}
           rows={bills}
@@ -201,11 +208,11 @@ export default function Bills() {
             onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditing(b); } },
             tabIndex: 0,
             role: 'button',
-            'aria-label': `Edit ${b.invoice_no}`,
+            'aria-label': t('Edit {invoice}', { invoice: b.invoice_no }),
             className: 'cursor-pointer',
           })}
           cardProps={() => ({ className: 'cursor-pointer anim-press' })}
-          empty={<p className="py-10 text-center text-ink-faint">No bills match these filters.</p>}
+          empty={<p className="py-10 text-center text-ink-faint">{t('No bills match these filters.')}</p>}
         />
       )}
 
@@ -214,10 +221,12 @@ export default function Bills() {
       <DeleteSheet
         open={!!deleting || bulkDeleting}
         onClose={() => { setDeleting(null); setBulkDeleting(false); }}
-        title={deleting ? `Delete ${deleting.invoice_no}?` : `Delete ${selected.size} bill${selected.size > 1 ? 's' : ''}?`}
+        title={deleting
+          ? t('Delete {invoice}?', { invoice: deleting.invoice_no })
+          : t(selected.size === 1 ? 'Delete {n} bill?' : 'Delete {n} bills?', { n: selected.size })}
         description={deleting
-          ? 'The bill is removed from the ledger. Shops with no other bills are removed with it.'
-          : 'Bills with collections or shortage records will be skipped.'}
+          ? t('The bill is removed from the ledger. Shops with no other bills are removed with it.')
+          : t('Bills with collections or shortage records will be skipped.')}
         onConfirm={deleting ? handleDelete : handleBulkDelete}
         busy={busy}
       />
@@ -225,8 +234,8 @@ export default function Bills() {
       <PurgeSheet
         open={!!purging}
         onClose={() => setPurging(null)}
-        title={`Hard delete ${purging?.invoice_no || ''}?`}
-        description={purging ? `Invoice ${purging.invoice_no} for ${purging.shop_name} (₹${money(purging.amount)}) is removed permanently — collections, shortages, cancellation and its change history all go with it.` : ''}
+        title={t('Hard delete {invoice}?', { invoice: purging?.invoice_no || '' })}
+        description={purging ? t('Invoice {invoice} for {shop} (₹{amount}) is removed permanently — collections, shortages, cancellation and its change history all go with it.', { invoice: purging.invoice_no, shop: purging.shop_name, amount: money(purging.amount) }) : ''}
         onConfirm={handlePurge}
         busy={purgeBusy}
       />

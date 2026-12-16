@@ -6,6 +6,7 @@ import { useAuth, useToast } from '../../lib/context.jsx';
 import { api, downloadExport, shareExport } from '../../lib/api.js';
 import { todayISO, shiftISO, money, MODE_LABEL, dateLabel } from '../../lib/format.js';
 import { backLabel, originOf } from '../../lib/fieldBack.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, ErrorNote, Field, KeyValue, Loading, Money, SectionTitle, Textarea, Variance,
 } from '../../components/ui.jsx';
@@ -17,6 +18,7 @@ const byInvoice = (a, b) => (a.invoice_no < b.invoice_no ? -1 : a.invoice_no > b
 
 export default function EndDay() {
   useTitle('End day');
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   // Where “End day” was tapped from — My numbers in practice; an origin in
@@ -73,7 +75,7 @@ export default function EndDay() {
     setExporting(format);
     try {
       const name = await downloadExport('collection', { from: reportFrom, to: today }, format);
-      push(format === 'pdf' ? 'PDF ready — open it to print or share.' : `Excel file ready — ${name}`, 'success');
+      push(format === 'pdf' ? t('PDF ready — open it to print or share.') : t('Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -100,16 +102,16 @@ export default function EndDay() {
     try {
       const res = await api.post('/session/end', { work_date: today, note: note.trim() || null });
       if (res?.report_email === 'sent') {
-        push('Day ended. The collection report was emailed to the office.', 'success');
+        push(t('Day ended. The collection report was emailed to the office.'), 'success');
       } else if (res?.report_email === 'failed') {
-        push('Day ended — but emailing the report failed. Share it manually from below.', 'error');
+        push(t('Day ended — but emailing the report failed. Share it manually from below.'), 'error');
       } else {
-        push('Day ended. Your book is closed for today.', 'success');
+        push(t('Day ended. Your book is closed for today.'), 'success');
       }
       reload();
       reloadSession();
     } catch (err) {
-      setError(err.offline ? 'You need signal to close the day. Your entries are safe.' : err.message);
+      setError(err.offline ? t('You need signal to close the day. Your entries are safe.') : err.message);
     } finally {
       setBusy(false);
     }
@@ -119,7 +121,7 @@ export default function EndDay() {
     setSharing(true);
     try {
       const how = await shareExport('collection', { from: reportFrom, to: today }, 'pdf');
-      push(how === 'shared' ? 'Report shared — send it to the office.' : 'PDF downloaded — email or WhatsApp it to the office.', 'success');
+      push(t(how === 'shared' ? 'Report shared — send it to the office.' : 'PDF downloaded — email or WhatsApp it to the office.'), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -127,7 +129,7 @@ export default function EndDay() {
     }
   };
 
-  if (loading || !dash || billsRes.loading) return <Loading label="Adding up the day…" />;
+  if (loading || !dash || billsRes.loading) return <Loading label={t('Adding up the day…')} />;
 
   /* The register sheet — shown on screen inside a Card and printed via the
      portal (same markup, so what you see is what goes to paper). */
@@ -135,27 +137,25 @@ export default function EndDay() {
     <div>
       <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3 sm:px-4">
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold leading-tight">Field Ledger — Collection report</p>
+          <p className="text-[13px] font-semibold leading-tight">{t('Field Ledger — Collection report')}</p>
           <p className="num mt-0.5 truncate text-[11.5px] text-ink-faint">{user?.code} · {user?.name}</p>
-          {/* Same destination context as the page header — the printed sheet
-              records where this report was filed from (the origin tab). */}
-          <p className="mt-0.5 text-[11px] text-ink-faint">Filed from {backLabel(back) || 'My numbers'}</p>
+          <p className="mt-0.5 text-[11px] text-ink-faint">{t('Filed from {label}', { label: t(backLabel(back) || 'My numbers') })}</p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-[12.5px] font-medium">{dateLabel(today)}</p>
-          <p className="text-[11px] text-ink-faint">{register.count} {register.count === 1 ? 'bill' : 'bills'}</p>
+          <p className="text-[11px] text-ink-faint">{register.count === 1 ? t('1 bill') : t('{count} bills', { count: register.count })}</p>
         </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-faint">
-              <th className="w-12 py-2.5 pl-3.5 pr-2 font-semibold">S.No</th>
-              <th className="py-2.5 px-2 font-semibold">Invoice</th>
-              <th className="py-2.5 px-2 font-semibold">Party</th>
-              <th className="py-2.5 px-2 text-right font-semibold">Amount</th>
-              <th className="py-2.5 px-2 text-right font-semibold">Collected</th>
-              <th className="py-2.5 pl-2 pr-3.5 text-right font-semibold">Balance</th>
+              <th className="w-12 py-2.5 pl-3.5 pr-2 font-semibold">{t('S.No')}</th>
+              <th className="py-2.5 px-2 font-semibold">{t('Invoice')}</th>
+              <th className="py-2.5 px-2 font-semibold">{t('Party')}</th>
+              <th className="py-2.5 px-2 text-right font-semibold">{t('Amount')}</th>
+              <th className="py-2.5 px-2 text-right font-semibold">{t('Collected')}</th>
+              <th className="py-2.5 pl-2 pr-3.5 text-right font-semibold">{t('Balance')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -173,7 +173,7 @@ export default function EndDay() {
           <tfoot>
             <tr className="border-t border-line bg-surface">
               <td colSpan={3} className="py-2.5 pl-3.5 pr-2 text-[13.5px] font-semibold">
-                Grand total · {register.count} {register.count === 1 ? 'bill' : 'bills'}
+                {t(register.count === 1 ? 'Grand total · {count} bill' : 'Grand total · {count} bills', { count: register.count })}
               </td>
               <td className="num whitespace-nowrap py-2.5 pl-2 pr-3.5 text-right text-[13.5px] font-semibold">
                 ₹{money(register.billed)}
@@ -193,32 +193,32 @@ export default function EndDay() {
 
   return (
     <div>
-      <FieldHeader title={`End day · from ${backLabel(back) || 'My numbers'}`} back={back ?? '/field/me'} backState={back ? { back } : undefined} />
+      <FieldHeader title={t('End day · from {label}', { label: t(backLabel(back) || 'My numbers') })} back={back ?? '/field/me'} backState={back ? { back } : undefined} />
 
       {ended ? (
         <Card className="border-settled/30 bg-settled-tint p-5 text-center">
-          <p className="text-[13px] font-semibold uppercase tracking-wider text-settled-deep">Day ended</p>
+          <p className="text-[13px] font-semibold uppercase tracking-wider text-settled-deep">{t('Day ended')}</p>
           <p className="num mt-1 text-[15px] text-ink-soft">{String(sessionData.session.ended_at).slice(11, 16)}</p>
           {sessionData.session.closing_note && (
             <p className="mt-3 text-[14px] text-ink">{sessionData.session.closing_note}</p>
           )}
           <p className="mt-3 text-[13px] text-ink-soft">
-            Come back tomorrow — the office can see today’s numbers already.
+            {t('Come back tomorrow — the office can see today’s numbers already.')}
           </p>
         </Card>
       ) : (
         <Card className="p-4">
-          <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">Today’s reconciliation</p>
+          <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">{t('Today’s reconciliation')}</p>
           <dl className="mt-2 divide-y divide-line">
-            <KeyValue label="Bills on the book" value={<span className="num">{dash.bill_count}</span>} />
-            <KeyValue label="Less: cancelled" value={`−₹${money(dash.cancelled.amount)}`} tone={dash.cancelled.amount ? 'text-attention' : 'text-ink-faint'} />
-            <KeyValue label="Less: short items" value={`−₹${money(dash.short.amount)}`} tone={dash.short.amount ? 'text-attention' : 'text-ink-faint'} />
-            <KeyValue label="Expected" value={`₹${money(dash.expected)}`} tone="text-ink font-semibold" />
-            <KeyValue label="Collected" value={`₹${money(dash.collected)}`} tone="text-settled" />
+            <KeyValue label={t('Bills on the book')} value={<span className="num">{dash.bill_count}</span>} />
+            <KeyValue label={t('Less: cancelled')} value={`−₹${money(dash.cancelled.amount)}`} tone={dash.cancelled.amount ? 'text-attention' : 'text-ink-faint'} />
+            <KeyValue label={t('Less: short items')} value={`−₹${money(dash.short.amount)}`} tone={dash.short.amount ? 'text-attention' : 'text-ink-faint'} />
+            <KeyValue label={t('Expected')} value={`₹${money(dash.expected)}`} tone="text-ink font-semibold" />
+            <KeyValue label={t('Collected')} value={`₹${money(dash.collected)}`} tone="text-settled" />
             {dash.bill_count === 0 && dash.activity?.collected > 0 && (
-              <KeyValue label="Collected today (earlier bills)" value={`₹${money(dash.activity.collected)}`} tone="text-settled font-semibold" />
+              <KeyValue label={t('Collected today (earlier bills)')} value={`₹${money(dash.activity.collected)}`} tone="text-settled font-semibold" />
             )}
-            <KeyValue label="Variance" value={<Variance value={dash.variance} />} />
+            <KeyValue label={t('Variance')} value={<Variance value={dash.variance} />} />
           </dl>
         </Card>
       )}
@@ -227,9 +227,9 @@ export default function EndDay() {
           print or export in the same format the office files. */}
       <div className="mt-5">
         <SectionTitle
-          hint={`${activeToday ? `${dateLabel(routeFrom)} – ${dateLabel(today)}` : dateLabel(today)} · ${register.count} ${register.count === 1 ? 'bill' : 'bills'}${register.cancelled ? ` · ${register.cancelled} cancelled excluded` : ''}`}
+          hint={`${activeToday ? `${dateLabel(routeFrom)} – ${dateLabel(today)}` : dateLabel(today)} · ${register.count === 1 ? t('1 bill') : t('{count} bills', { count: register.count })}${register.cancelled ? ` · ${t('{count} cancelled excluded', { count: register.cancelled })}` : ''}`}
         >
-          Day's collection report
+          {t("Day's collection report")}
         </SectionTitle>
         <div className="mb-2 flex flex-wrap gap-1.5">
           <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={shareReport}>
@@ -239,7 +239,7 @@ export default function EndDay() {
               <circle cx="18" cy="19" r="3" />
               <path d="M8.6 10.7l6.8-3.4M8.6 13.3l6.8 3.4" />
             </svg>
-            Share
+            {t('Share')}
           </Btn>
           <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={printRegister}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -247,7 +247,7 @@ export default function EndDay() {
               <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
               <rect x="6" y="14" width="12" height="8" />
             </svg>
-            Print
+            {t('Print')}
           </Btn>
           <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={() => runExport('xlsx')}>
             Excel
@@ -261,15 +261,15 @@ export default function EndDay() {
           <div className="rounded-xl border border-line bg-surface shadow-panel !p-0">{sheet}</div>
         ) : (
           <Card className="p-6 text-center">
-            <p className="text-[14px] font-medium">No bills on today's book.</p>
+            <p className="text-[14px] font-medium">{t("No bills on today's book.")}</p>
             <p className="mt-1 text-[13px] text-ink-faint">
               {dash.open_route?.bill_count > 0
-                ? `You have ${dash.open_route.bill_count} bills from earlier dates (${dash.open_route.count} open).`
-                : 'Upload today\'s invoices from “Add bills” to see your register here.'}
+                ? t('You have {total} bills from earlier dates ({open} open).', { total: dash.open_route.bill_count, open: dash.open_route.count })
+                : t("Upload today's invoices from “Add bills” to see your register here.")}
             </p>
             {dash.open_route?.bill_count > 0 && (
               <div className="mt-3 flex justify-center">
-                <Btn size="sm" variant="primary" onClick={() => setScope('route')}>Show last 7 days register</Btn>
+                <Btn size="sm" variant="primary" onClick={() => setScope('route')}>{t('Show last 7 days register')}</Btn>
               </div>
             )}
           </Card>
@@ -277,47 +277,48 @@ export default function EndDay() {
       </div>
 
       <Card className="mt-4 p-4">
-        <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">Cash to deposit</p>
+        <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">{t('Cash to deposit')}</p>
         <p className="num mt-1 text-[28px] leading-none font-medium text-settled-deep">₹{money(dash.cash_in_hand)}</p>
         <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3 sm:grid-cols-4 sm:gap-2">
           {['online', 'cheque', 'credit_note', 'cash_discount'].map((m) => (
             <div key={m}>
-              <p className="text-[11px] uppercase tracking-wider text-ink-faint">{MODE_LABEL[m]}</p>
+              <p className="text-[11px] uppercase tracking-wider text-ink-faint">{t(MODE_LABEL[m])}</p>
               <p className="num text-[13.5px]">₹{money((dash.bill_count === 0 && dash.activity ? dash.activity.by_mode[m] : dash.by_mode[m]) || 0)}</p>
             </div>
           ))}
         </div>
       </Card>
 
-      {(dash.pending.count > 0 || (dash.bill_count === 0 && (dash.open_route?.count || 0) > 0)) && (
-        <div className="mt-4 rounded-xl border border-attention/35 bg-attention-tint p-4">
-          <p className="text-[13.5px] font-medium text-attention-deep">
-            <span className="num">{dash.pending.count > 0 ? dash.pending.count : dash.open_route.count}</span>{' '}
-            {(dash.pending.count > 0 ? dash.pending.count : dash.open_route.count) === 1 ? 'bill is' : 'bills are'} still open
-          </p>
-          <p className="mt-0.5 text-[13px] text-ink">
-            <Money value={dash.pending.count > 0 ? dash.pending.amount : dash.open_route.amount} className="font-medium" /> outstanding. They stay on your route tomorrow
-            — the office sees them as variance for today.
-          </p>
-          <Link to="/field/collect" replace className="mt-3 inline-block text-[13.5px] font-medium text-attention-deep underline">
-            Finish collections
-          </Link>
-        </div>
-      )}
+      {(dash.pending.count > 0 || (dash.bill_count === 0 && (dash.open_route?.count || 0) > 0)) && (() => {
+        const openN = dash.pending.count > 0 ? dash.pending.count : dash.open_route.count;
+        return (
+          <div className="mt-4 rounded-xl border border-attention/35 bg-attention-tint p-4">
+            <p className="text-[13.5px] font-medium text-attention-deep">
+              {openN === 1 ? t('1 bill is still open') : t('{count} bills are still open', { count: openN })}
+            </p>
+            <p className="mt-0.5 text-[13px] text-ink">
+              <Money value={dash.pending.count > 0 ? dash.pending.amount : dash.open_route.amount} className="font-medium" /> {t('outstanding')}. {t('They stay on your route tomorrow — the office sees them as variance for today.')}
+            </p>
+            <Link to="/field/collect" replace className="mt-3 inline-block text-[13.5px] font-medium text-attention-deep underline">
+              {t('Finish collections')}
+            </Link>
+          </div>
+        );
+      })()}
 
       {!ended && (
         <>
           <div className="mt-4">
-            <Field label="Note for the office (optional)">
-              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything that explains today’s variance" />
+            <Field label={t('Note for the office (optional)')}>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('Anything that explains today’s variance')} />
             </Field>
           </div>
           <ErrorNote className="mt-4">{error}</ErrorNote>
           <div className="mt-6 space-y-2.5">
             <Btn variant="primary" size="lg" block disabled={busy} onClick={end}>
-              {busy ? 'Closing…' : 'End day'}
+              {busy ? t('Closing…') : t('End day')}
             </Btn>
-            <Btn variant="ghost" block onClick={() => navigate(back ?? '/field/me', { replace: true })}>Not yet</Btn>
+            <Btn variant="ghost" block onClick={() => navigate(back ?? '/field/me', { replace: true })}>{t('Not yet')}</Btn>
           </div>
         </>
       )}

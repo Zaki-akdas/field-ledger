@@ -4,6 +4,7 @@ import { useApi, useTitle } from '../../lib/hooks.js';
 import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { dateLabel, timeLabel } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import { Btn, cx, EmptyState, Loading, Pill } from '../../components/ui.jsx';
 
 /**
@@ -25,12 +26,12 @@ const fmtSize = (n) => {
 };
 
 /** Inline SVG sparkline for [{ v }] — normalized, no library. */
-function Sparkline({ points, threshold }) {
+function Sparkline({ points, threshold, t }) {
   const w = 560;
   const h = 90;
   const pad = 4;
   if (points.length < 2) {
-    return <p className="text-[12.5px] text-ink-faint">Collecting history — one point per minute while this page is open.</p>;
+    return <p className="text-[12.5px] text-ink-faint">{t('Collecting history — one point per minute while this page is open.')}</p>;
   }
   const max = Math.max(threshold, ...points.map((p) => p.v)) * 1.1;
   const x = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
@@ -39,7 +40,7 @@ function Sparkline({ points, threshold }) {
   const area = `${path} L${x(points.length - 1).toFixed(1)},${h - pad} L${x(0).toFixed(1)},${h - pad} Z`;
   const breached = threshold != null && points.some((p) => p.v > threshold);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label={`Database latency, last ${points.length} minutes`}>
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label={t('Database latency, last {count} minutes', { count: points.length })}>
       {threshold != null && threshold <= max && (
         <line x1={pad} x2={w - pad} y1={y(threshold)} y2={y(threshold)} strokeDasharray="4 4" className="stroke-attention" strokeWidth="1" />
       )}
@@ -66,6 +67,7 @@ function CheckRow({ label, ok, value, detail }) {
 
 export default function System() {
   useTitle('System');
+  const { t } = useI18n();
   const { push } = useToast();
   const [status, setStatus] = useState(null);
   const [statusErr, setStatusErr] = useState(null);
@@ -161,7 +163,7 @@ export default function System() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     } catch (err) {
-      push(err?.message || 'Backup download failed.', 'error');
+      push(err?.message || t('Backup download failed.'), 'error');
     } finally {
       setDownloading(null);
     }
@@ -173,8 +175,8 @@ export default function System() {
   const stale = Boolean(backup?.stale);
   const backupOk = Boolean(backup?.ok && !stale);
   const backupValue = backup?.age_hours != null
-    ? `${backup.age_hours}h old${stale ? ' — stale' : ''}`
-    : (backup?.error || 'none');
+    ? (stale ? t('{hours}h old — stale', { hours: backup.age_hours }) : t('{hours}h old', { hours: backup.age_hours }))
+    : (backup?.error || t('none'));
 
   const summary = useMemo(() => {
     if (!history.length) return null;
@@ -185,47 +187,45 @@ export default function System() {
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-ink-soft">
-        Live infrastructure health — the same <span className="num">/api/status</span> feed external
-        uptime checkers watch (see <span className="font-medium">Production checklist → Monitoring</span>).
-        Polls every minute while this page is open.
+        {t('Live infrastructure health — the same /api/status feed external uptime checkers watch. Polls every minute while this page is open.')}
       </p>
 
       {statusErr && (
         <div className="rounded-lg border border-attention bg-attention-tint px-3 py-2.5 text-[13px] text-attention-deep">
-          Status endpoint unreachable — {statusErr}. The server may be restarting.
+          {t('Status endpoint unreachable — {err}. The server may be restarting.', { err: statusErr })}
         </div>
       )}
 
       {!status && !statusErr ? (
-        <Loading label="Probing database and storage…" />
+        <Loading label={t('Probing database and storage…')} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {/* Live snapshot */}
-          <section className="rounded-xl border border-line bg-surface p-4" aria-label="Live status">
+          <section className="rounded-xl border border-line bg-surface p-4" aria-label={t('Live status')}>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold">Live status</h2>
+              <h2 className="text-[14px] font-semibold">{t('Live status')}</h2>
               <span className="num text-[11px] text-ink-faint">
                 {refreshing
-                  ? 'refreshing…'
-                  : status?.time ? `as of ${timeLabel(status.time)}` : ''}
+                  ? t('refreshing…')
+                  : status?.time ? t('as of {time}', { time: timeLabel(status.time) }) : ''}
               </span>
             </div>
             {checks ? (
               <>
                 <CheckRow
-                  label="Database"
+                  label={t('Database')}
                   ok={db?.ok}
-                  value={db?.ok ? `${db.latency_ms}ms` : 'down'}
+                  value={db?.ok ? `${db.latency_ms}ms` : t('down')}
                   detail={db?.error || undefined}
                 />
                 <CheckRow
-                  label="Storage"
+                  label={t('Storage')}
                   ok={checks.storage?.ok}
-                  value={checks.storage?.ok ? (checks.storage.mode === 'remote' ? 'Supabase' : 'Local disk') : 'down'}
+                  value={checks.storage?.ok ? (checks.storage.mode === 'remote' ? t('Supabase') : t('Local disk')) : t('down')}
                   detail={checks.storage?.error || checks.storage?.detail || undefined}
                 />
                 <CheckRow
-                  label="Backup"
+                  label={t('Backup')}
                   ok={backupOk}
                   value={backupValue}
                   detail={backup?.name || backup?.error || undefined}
@@ -234,47 +234,45 @@ export default function System() {
             ) : null}
             {stale && (
               <p className="mt-2 rounded-lg bg-attention-tint px-3 py-2 text-[12.5px] text-attention-deep">
-                Newest backup is past the 26-hour freshness line — the daily backup workflow likely
-                stopped. Check GitHub → Actions → backup.
+                {t('Newest backup is past the 26-hour freshness line — the daily backup workflow likely stopped. Check GitHub → Actions → backup.')}
               </p>
             )}
           </section>
 
           {/* Latency history */}
-          <section className="rounded-xl border border-line bg-surface p-4" aria-label="Latency history">
+          <section className="rounded-xl border border-line bg-surface p-4" aria-label={t('Latency history')}>
             <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="text-[14px] font-semibold">DB latency — last hour</h2>
+              <h2 className="text-[14px] font-semibold">{t('DB latency — last hour')}</h2>
               {summary && (
                 <span className="num text-[11px] text-ink-faint">
-                  min {summary.min}ms · avg {summary.avg}ms · max {summary.max}ms
+                  {t('min {min}ms · avg {avg}ms · max {max}ms', summary)}
                 </span>
               )}
             </div>
-            <Sparkline points={history} threshold={2000} />
+            <Sparkline points={history} threshold={2000} t={t} />
             <p className="mt-1 text-[11px] text-ink-faint">
-              Dashed line: the 2s alert threshold from the monitoring checklist. History is kept in this
-              browser tab only (one point per poll) — external monitors keep the authoritative record.
+              {t('Dashed line: the 2s alert threshold from the monitoring checklist. History is kept in this browser tab only (one point per poll) — external monitors keep the authoritative record.')}
             </p>
           </section>
         </div>
       )}
 
       {/* Stored backups */}
-      <section className="rounded-xl border border-line bg-surface p-4" aria-label="Stored backups">
+      <section className="rounded-xl border border-line bg-surface p-4" aria-label={t('Stored backups')}>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold">Stored backups</h2>
+          <h2 className="text-[14px] font-semibold">{t('Stored backups')}</h2>
           <span className="num text-[11px] text-ink-faint">
-            newest {backups.length ? `· ${backups.length} kept` : ''}
+            {backups.length ? t('newest · {count} kept', { count: backups.length }) : t('newest')}
           </span>
         </div>
         {backupsLoading ? (
-          <Loading label="Listing backups…" />
+          <Loading label={t('Listing backups…')} />
         ) : backupsError ? (
-          <p className="text-[13px] text-attention-deep">Could not list backups — {backupsError.message}</p>
+          <p className="text-[13px] text-attention-deep">{t('Could not list backups — {err}', { err: backupsError.message })}</p>
         ) : backups.length === 0 ? (
           <EmptyState
-            title="No stored backups yet"
-            body="Scheduled backups (GitHub Actions → backup, or npm run backup on a host) land in storage and appear here."
+            title={t('No stored backups yet')}
+            body={t('Scheduled backups (GitHub Actions → backup, or npm run backup on a host) land in storage and appear here.')}
           />
         ) : (
           <ul className="divide-y divide-line">
@@ -284,44 +282,43 @@ export default function System() {
                   <p className="num truncate text-[13px]">{b.name}</p>
                   <p className="num text-[11px] text-ink-faint">
                     {dateLabel(String(b.created_at).slice(0, 10))} {timeLabel(b.created_at)} · {fmtSize(b.size)}
-                    {i === 0 && <span className="ml-1.5"><Pill tone="settled">newest</Pill></span>}
+                    {i === 0 && <span className="ml-1.5"><Pill tone="settled">{t('newest')}</Pill></span>}
                   </p>
                 </div>
                 <Btn
                   size="sm"
                   onClick={() => download(b.name)}
                   disabled={downloading === b.name}
-                  aria-label={`Download ${b.name}`}
+                  aria-label={t('Download {name}', { name: b.name })}
                 >
-                  {downloading === b.name ? '…' : 'Download'}
+                  {downloading === b.name ? '…' : t('Download')}
                 </Btn>
               </li>
             ))}
           </ul>
         )}
         <p className="mt-2 text-[11.5px] text-ink-faint">
-          These are the scheduled full-book zips (password hashes included). The factory-reset sheet's
-          download is a separate safety copy taken at wipe time.
+          {t("These are the scheduled full-book zips (password hashes included). The factory-reset sheet's download is a separate safety copy taken at wipe time.")}
         </p>
       </section>
 
       {/* Where to next */}
-      <section className="grid gap-3 sm:grid-cols-2" aria-label="Related">
+      <section className="grid gap-3 sm:grid-cols-2" aria-label={t('Related')}>
         <Link
           to="/admin/errors"
           className="rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong"
         >
-          <h3 className="text-[14px] font-semibold">Errors page →</h3>
+          <h3 className="text-[14px] font-semibold">{t('Errors page →')}</h3>
           <p className="mt-1 text-[12.5px] text-ink-soft">
-            Client crashes and server faults, newest first. If something here is failing, the cause is often there.
+            {t('Client crashes and server faults, newest first. If something here is failing, the cause is often there.')}
           </p>
         </Link>
         <details className="rounded-xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer text-[14px] font-semibold">Backups &amp; restore — quick reference</summary>
+          <summary className="cursor-pointer text-[14px] font-semibold">{t('Backups & restore — quick reference')}</summary>
           <div className="mt-2 space-y-2 text-[12.5px] text-ink-soft">
-            <p><span className="num font-medium text-ink">npm run backup</span> — full-book zip of every table to Supabase Storage <span className="num">backups/</span> (or server/backups/ on disk). Retention: newest <span className="num">BACKUP_KEEP</span> (default 14).</p>
-            <p><span className="num font-medium text-ink">npm run restore -- &lt;zip&gt; --list</span> — inspect a backup's row counts before restoring. Full procedure: README → Backups &amp; restore; launch rules: PRODUCTION-CHECKLIST.md → Backups.</p>
-            <p>Scheduling lives in <span className="num">.github/workflows/backup.yml</span> (daily 01:30 UTC). A stale list above means that workflow stopped.</p>
+            <p><span className="num font-medium text-ink">npm run backup</span> — {t('full-book zip of every table to Supabase Storage backups/ (or server/backups/ on disk). Retention: newest BACKUP_KEEP (default 14).')}</p>
+            <p><span className="num font-medium text-ink">npm run restore -- &lt;zip&gt; --list</span> — {t("inspect a backup's row counts before restoring. Full procedure: README → Backups & restore.")}</p>
+            <p>{t('Scheduling lives in .github/workflows/backup.yml (daily 01:30 UTC). A stale list above means that workflow stopped.')}</p>
           </div>
         </details>
       </section>

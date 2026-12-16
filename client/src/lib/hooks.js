@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { uid } from './outbox.js';
+import { useI18n } from './i18n.jsx';
 
 const THEME_KEY = 'field-ledger:theme';
 
@@ -154,7 +155,9 @@ export function downloadTemplate() {
 }
 
 export function useTitle(title) {
+  const { lang, t } = useI18n();
   useEffect(() => {
-    document.title = title ? `${title} · Field Ledger` : 'Field Ledger';
-  }, [title]);
+    const appName = t('Field Ledger');
+    document.title = title ? `${t(title)} · ${appName}` : appName;
+  }, [title, lang, t]);
 }

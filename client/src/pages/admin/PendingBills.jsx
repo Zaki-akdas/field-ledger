@@ -4,6 +4,7 @@ import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
 import { downloadExport } from '../../lib/api.js';
 import { money, dateLabel, todayISO } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, Chips, EmptyState, ErrorNote, Input, Loading, Money, Pill, ResponsiveTable, col,
 } from '../../components/ui.jsx';
@@ -18,6 +19,7 @@ function ageDays(billDate, today) {
 
 export default function PendingBills() {
   useTitle('Pending bills');
+  const { t } = useI18n();
   const { salesmanId, setSalesman } = useRange();
   const { push } = useToast();
   const [filter, setFilter] = useState('all'); // all | pending | partial | noted
@@ -60,7 +62,7 @@ export default function PendingBills() {
     setExporting(format);
     try {
       const name = await downloadExport('pending', salesmanId ? { salesmanId } : {}, format);
-      push(`${format === 'pdf' ? 'PDF' : 'Excel'} file ready — ${name}`, 'success');
+      push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -74,9 +76,9 @@ export default function PendingBills() {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search invoice, shop, salesman, note"
+          placeholder={t('Search invoice, shop, salesman, note')}
           className="h-11 w-full min-h-[44px] sm:max-w-[280px] sm:flex-1 sm:h-9 sm:min-h-0"
-          aria-label="Search pending bills"
+          aria-label={t('Search pending bills')}
         />
         <div className="flex flex-wrap items-center gap-2">
           <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
@@ -88,19 +90,19 @@ export default function PendingBills() {
       {!loading && !error && (
         <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">All open bills</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('All open bills')}</p>
             <p className="num mt-1 text-[22px] leading-none font-medium">{summary.total_count}</p>
-            <p className="mt-1 text-[12px] text-ink-faint">Across all dates</p>
+            <p className="mt-1 text-[12px] text-ink-faint">{t('Across all dates')}</p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Total outstanding</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Total outstanding')}</p>
             <p className="num mt-1 text-[22px] leading-none font-medium text-attention">₹{money(summary.total_outstanding)}</p>
-            <p className="mt-1 text-[12px] text-ink-faint">Still to collect</p>
+            <p className="mt-1 text-[12px] text-ink-faint">{t('Still to collect')}</p>
           </Card>
           <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Carried from earlier days</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Carried from earlier days')}</p>
             <p className="num mt-1 text-[22px] leading-none font-medium">{summary.overdue_count}</p>
-            <p className="num mt-1 text-[12px] text-ink-faint">₹{money(summary.overdue_amount)} before today</p>
+            <p className="num mt-1 text-[12px] text-ink-faint">{t('₹{amount} before today', { amount: money(summary.overdue_amount) })}</p>
           </Card>
         </div>
       )}
@@ -110,17 +112,17 @@ export default function PendingBills() {
         value={filter}
         onChange={setFilter}
         options={[
-          { value: 'all', label: 'All open', count: counts.all },
-          { value: 'pending', label: 'Unpaid', count: counts.pending },
-          { value: 'partial', label: 'Part collected', count: counts.partial },
-          { value: 'noted', label: 'With visit note', count: counts.noted },
+          { value: 'all', label: t('All open'), count: counts.all },
+          { value: 'pending', label: t('Unpaid'), count: counts.pending },
+          { value: 'partial', label: t('Part collected'), count: counts.partial },
+          { value: 'noted', label: t('With visit note'), count: counts.noted },
         ]}
       />
 
-      {loading ? <Loading label="Loading pending bills…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : bills.length === 0 ? (
+      {loading ? <Loading label={t('Loading pending bills…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : bills.length === 0 ? (
         <EmptyState
-          title="No pending bills"
-          body={q || filter !== 'all' ? 'Nothing matches these filters.' : 'Every bill on the book is settled or cancelled.'}
+          title={t('No pending bills')}
+          body={q || filter !== 'all' ? t('Nothing matches these filters.') : t('Every bill on the book is settled or cancelled.')}
         />
       ) : (
         <ResponsiveTable
@@ -130,10 +132,10 @@ export default function PendingBills() {
             col('Status', (b) => (
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pill tone={b.status === 'partial' ? 'attention' : 'neutral'}>
-                  {b.status === 'partial' ? 'Part collected' : 'Pending'}
+                  {b.status === 'partial' ? t('Part collected') : t('Pending')}
                 </Pill>
                 {ageDays(b.bill_date, today) > 0 && (
-                  <span className="num text-[11px] text-ink-faint">{ageDays(b.bill_date, today)}d old</span>
+                  <span className="num text-[11px] text-ink-faint">{t('{days}d old', { days: ageDays(b.bill_date, today) })}</span>
                 )}
               </div>
             ), null, 'mid'),
@@ -144,7 +146,7 @@ export default function PendingBills() {
                 <span className="block truncate" title={b.shop_name}>{b.shop_name}</span>
                 {b.pending_reason && (
                   <span className="block whitespace-normal text-[11.5px] leading-snug text-ink-soft">
-                    {b.pending_reason}{b.follow_up_date ? ` · follow up ${dateLabel(b.follow_up_date)}` : ''}
+                    {b.pending_reason}{b.follow_up_date ? ` · ${t('follow up {date}', { date: dateLabel(b.follow_up_date) })}` : ''}
                   </span>
                 )}
               </span>
@@ -152,7 +154,7 @@ export default function PendingBills() {
             col('Salesman', (b) => <span className="block max-w-[120px] xl:max-w-[150px] truncate"><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden lg:table-cell'),
             col('Bill date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
-              <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditing(b); }}>Edit</Btn>
+              <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditing(b); }}>{t('Edit')}</Btn>
             )),
           ]}
           rows={bills}
@@ -161,7 +163,7 @@ export default function PendingBills() {
             onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditing(b); } },
             tabIndex: 0,
             role: 'button',
-            'aria-label': `Edit ${b.invoice_no}`,
+            'aria-label': t('Edit {invoice}', { invoice: b.invoice_no }),
             className: 'cursor-pointer',
           })}
           cardProps={() => ({ className: 'cursor-pointer anim-press' })}

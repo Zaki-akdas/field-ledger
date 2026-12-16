@@ -1,10 +1,12 @@
 import { cx } from './ui.jsx';
+import { useI18n } from '../lib/i18n.jsx';
 
 /**
  * A numbered step sequence. Used for exactly one thing in this product —
  * Start day → Visit shop → Collect → End day — and nowhere else.
  */
 export default function StepRail({ steps, current, onStep, className = '' }) {
+  const { t } = useI18n();
   return (
     <ol className={cx('flex items-start', className)}>
       {steps.map((step, i) => {
@@ -40,7 +42,7 @@ export default function StepRail({ steps, current, onStep, className = '' }) {
                   active ? 'font-medium text-ink' : done ? 'text-settled-deep' : 'text-ink-faint',
                 )}
               >
-                {step.label}
+                {t(step.label)}
               </span>
             </Tag>
           </li>

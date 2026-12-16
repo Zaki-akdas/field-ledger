@@ -1,3 +1,5 @@
+import { getLang, translate } from './i18n.jsx';
+
 const inr = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
   minimumFractionDigits: 0,
@@ -31,20 +33,20 @@ export function signed(n) {
   return `${sign}₹${money(Math.abs(v))}`;
 }
 
-export function dayLabel(iso) {
+export function dayLabel(iso, lang = getLang()) {
   if (!iso) return '';
   const d = new Date(`${iso}T00:00:00`);
   const today = todayISO();
   const yesterday = shiftISO(today, -1);
-  if (iso === today) return 'Today';
-  if (iso === yesterday) return 'Yesterday';
-  return d.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
+  if (iso === today) return translate('Today', null, lang);
+  if (iso === yesterday) return translate('Yesterday', null, lang);
+  return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
 }
 
-export function dateLabel(iso) {
+export function dateLabel(iso, lang = getLang()) {
   if (!iso) return '';
   const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function todayISO() {
@@ -67,17 +69,17 @@ export function timeLabel(stamp) {
   return m ? `${m[1]}:${m[2]}` : '';
 }
 
-export function relativeTime(stamp) {
+export function relativeTime(stamp, lang = getLang()) {
   if (!stamp) return '';
   const then = new Date(String(stamp).replace(' ', 'T') + (String(stamp).includes('Z') ? '' : 'Z'));
   const mins = Math.round((Date.now() - then.getTime()) / 60000);
   if (Number.isNaN(mins)) return '';
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1) return translate('just now', null, lang);
+  if (mins < 60) return translate('{n} min ago', { n: mins }, lang);
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs} hr ago`;
+  if (hrs < 24) return translate('{n} hr ago', { n: hrs }, lang);
   const days = Math.round(hrs / 24);
-  return days === 1 ? 'yesterday' : `${days} days ago`;
+  return days === 1 ? translate('yesterday', null, lang) : translate('{n} days ago', { n: days }, lang);
 }
 
 export const MODE_LABEL = {
@@ -94,3 +96,13 @@ export const STATUS_LABEL = {
   delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
+
+export function modeLabel(mode, lang = getLang()) {
+  const key = MODE_LABEL[mode];
+  return key ? translate(key, null, lang) : (mode || '');
+}
+
+export function statusLabel(status, lang = getLang()) {
+  const key = STATUS_LABEL[status];
+  return key ? translate(key, null, lang) : (status || '');
+}

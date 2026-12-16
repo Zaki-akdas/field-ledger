@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getToken } from '../lib/api.js';
+import { useI18n } from '../lib/i18n.jsx';
 
 const IS_IMAGE = /\.(png|jpe?g|webp|gif|heic)$/i;
 
@@ -272,10 +273,11 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
 
   // Non-image files (PDF receipts…) and environments without blob URLs
   // (tests) fall back to opening the signed file in a new tab.
+  const { t } = useI18n();
   if (!isImage || !canBlob) {
     return (
       <a href="#open-attachment" onClick={openSignedTab} className="underline">
-        {isImage ? 'View photo' : 'View attachment'}
+        {isImage ? t('View photo') : t('View attachment')}
       </a>
     );
   }
@@ -290,7 +292,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
         className={className || 'block'}
       >
         {failed ? (
-          <span className="text-[12px] text-ink-faint underline">photo unavailable</span>
+          <span className="text-[12px] text-ink-faint underline">{t('photo unavailable')}</span>
         ) : url ? (
           <img src={url} alt={alt} className="max-h-40 w-auto rounded-lg border border-line object-contain" />
         ) : (
@@ -314,7 +316,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
           {total > 1 && (
             <button
               type="button"
-              aria-label="Previous photo"
+              aria-label={t('Previous photo')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); photoStep(-1); }}
               className="anim-fade absolute left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-[24px] leading-none text-paper hover:bg-ink/85"
@@ -334,7 +336,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
           {total > 1 && (
             <button
               type="button"
-              aria-label="Next photo"
+              aria-label={t('Next photo')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); photoStep(1); }}
               className="absolute right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-[24px] leading-none text-paper hover:bg-ink/85"
@@ -345,18 +347,18 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
             <button
               type="button"
-              aria-label="Save photo"
-              title="Save photo"
+              aria-label={t('Save photo')}
+              title={t('Save photo')}
               onPointerDown={stopDrag}
               onClick={savePhoto}
               className="flex h-9 items-center gap-1.5 rounded-full bg-ink/60 px-3 text-[13px] font-medium text-paper hover:bg-ink/80"
             >
               <span aria-hidden="true" className="text-[15px] leading-none">↓</span>
-              Save
+              {t('Save')}
             </button>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t('Close')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={photoClose}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-ink/60 text-[18px] text-paper hover:bg-ink/80"
@@ -366,7 +368,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
           </div>
           <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex flex-col items-center gap-0.5 bg-gradient-to-t from-ink/70 to-transparent px-4 pb-3 pt-12">
             {name && <p className="max-w-full truncate text-[12px] text-paper/85">{name}</p>}
-            {total > 1 && <p className="num text-[12px] text-paper/60">{index + 1} of {total}</p>}
+            {total > 1 && <p className="num text-[12px] text-paper/60">{t('{index} of {total}', { index: index + 1, total })}</p>}
           </div>
         </div>
       )}

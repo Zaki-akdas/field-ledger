@@ -5,6 +5,7 @@ import { useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { money } from '../../lib/format.js';
 import { originOf } from '../../lib/fieldBack.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import DenomGrid, { decompose, totalOf } from '../../components/DenomGrid.jsx';
 import UpiQr from '../../components/UpiQr.jsx';
 import {
@@ -39,6 +40,7 @@ async function attach(file, online) {
 export default function Collect() {
   const { id } = useParams();
   useTitle('Collect');
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   // Where the salesman tapped the bill from — return there after saving,
@@ -100,8 +102,8 @@ export default function Collect() {
     setCounts(decompose(cashAmt));
     setOnlineEntry((o) => ({ ...o, amount: String(onlineAmt) }));
     setUsualDone(true);
-    push(`Usual here: ${pct}% cash · ${100 - pct}% online — filled it in.`, 'success');
-  }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, cd, push]);
+    push(t('Usual here: {cashPct}% cash · {onlinePct}% online — filled it in.', { cashPct: pct, onlinePct: 100 - pct }), 'success');
+  }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, cd, push, t]);
 
   const hasCash = modes.includes('cash');
   const hasOnline = modes.includes('online');
@@ -146,11 +148,11 @@ export default function Collect() {
   const fillCash = (amount) => setCounts(decompose(amount));
 
   const validate = () => {
-    if (total <= 0) return 'Enter an amount in at least one mode before saving.';
-    if (total > outstanding + 1) return `You’ve entered ₹${money(total)} but only ₹${money(outstanding)} is outstanding on this bill.`;
-    if (modes.includes('online') && (Number(online_.amount) || 0) > 0 && !online_.ref_no.trim()) return 'Add the UTR or reference number for the online payment.';
-    if (modes.includes('cheque') && (Number(cheque.amount) || 0) > 0 && (!cheque.ref_no.trim() || !cheque.bank)) return 'Add the cheque number and the bank name.';
-    if (modes.includes('credit_note') && (Number(credit.amount) || 0) > 0 && !credit.ref_no.trim()) return 'Add the credit note number.';
+    if (total <= 0) return t('Enter an amount in at least one mode before saving.');
+    if (total > outstanding + 1) return t('You’ve entered ₹{entered} but only ₹{outstanding} is outstanding on this bill.', { entered: money(total), outstanding: money(outstanding) });
+    if (modes.includes('online') && (Number(online_.amount) || 0) > 0 && !online_.ref_no.trim()) return t('Add the UTR or reference number for the online payment.');
+    if (modes.includes('cheque') && (Number(cheque.amount) || 0) > 0 && (!cheque.ref_no.trim() || !cheque.bank)) return t('Add the cheque number and the bank name.');
+    if (modes.includes('credit_note') && (Number(credit.amount) || 0) > 0 && !credit.ref_no.trim()) return t('Add the credit note number.');
     return null;
   };
 
@@ -194,9 +196,9 @@ export default function Collect() {
       });
 
       if (result.queued) {
-        push('No signal — collection saved on this phone. It will sync on its own.', 'success');
+        push(t('No signal — collection saved on this phone. It will sync on its own.'), 'success');
       } else {
-        push(`Collection saved — ₹${money(total)} against ${bill?.invoice_no}.`, 'success');
+        push(t('Collection saved — ₹{amount} against {invoice}.', { amount: money(total), invoice: bill?.invoice_no }), 'success');
       }
       navigate(back ?? '/field/collect', { replace: true });
     } catch (err) {
@@ -206,31 +208,31 @@ export default function Collect() {
     }
   };
 
-  if (loading) return <Loading label="Opening bill…" />;
-  if (!bill) return <div className="py-10"><ErrorNote>Bill not found.</ErrorNote></div>;
+  if (loading) return <Loading label={t('Opening bill…')} />;
+  if (!bill) return <div className="py-10"><ErrorNote>{t('Bill not found.')}</ErrorNote></div>;
 
   const shortfall = outstanding - total;
 
   return (
     <div className="pb-28">
-      <FieldHeader title={bill ? `Collect · ${bill.invoice_no}` : 'Collect'} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
+      <FieldHeader title={bill ? t('Collect · {invoice}', { invoice: bill.invoice_no }) : t('Collect')} back={`/field/bills/${id}`} backState={back ? { back } : undefined} />
 
       <Card className="p-4">
         <p className="num text-[13.5px] text-ink-soft">{bill.invoice_no}</p>
         <p className="mt-0.5 text-[17px] font-semibold leading-tight tracking-tight">{bill.shop_name}</p>
         <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
           <div>
-            <p className="text-[11.5px] uppercase tracking-wider text-ink-faint">To collect</p>
+            <p className="text-[11.5px] uppercase tracking-wider text-ink-faint">{t('To collect')}</p>
             <p className="num text-[26px] leading-none font-medium">₹{money(outstanding)}</p>
           </div>
           {(bill.collected_amount || 0) > 0 && (
-            <p className="num text-[12.5px] text-settled">₹{money(bill.collected_amount)} already in</p>
+            <p className="num text-[12.5px] text-settled">{t('₹{amount} already in', { amount: money(bill.collected_amount) })}</p>
           )}
         </div>
       </Card>
 
       <div className="mt-5">
-        <p className="label">How was this paid?</p>
+        <p className="label">{t('How was this paid?')}</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-1.5">
           {MODES.map((m) => {
             const on = modes.includes(m.key);
@@ -245,12 +247,12 @@ export default function Collect() {
                   on ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-soft hover:border-line-strong active:bg-paper',
                 )}
               >
-                {m.label}
+                {t(m.label)}
               </button>
             );
           })}
         </div>
-        <p className="mt-1.5 text-[12px] text-ink-faint">Pick any combination — most bills are split.</p>
+        <p className="mt-1.5 text-[12px] text-ink-faint">{t('Pick any combination — most bills are split.')}</p>
         {canSplit && (
           <div className="anim-fade mt-2.5 rounded-lg border border-line bg-surface p-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -265,10 +267,10 @@ export default function Collect() {
                     pct === p ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-ink-soft hover:border-line-strong active:bg-paper',
                   )}
                 >
-                  {usualCashPct === p ? `Usual ${p}/${100 - p}` : `${p}/${100 - p}`}
+                  {usualCashPct === p ? t('Usual {cash}/{online}', { cash: p, online: 100 - p }) : `${p}/${100 - p}`}
                 </button>
               ))}
-              <span className="ml-auto text-[11.5px] text-ink-faint">cash / online</span>
+              <span className="ml-auto text-[11.5px] text-ink-faint">{t('cash / online')}</span>
             </div>
             <input
               type="range"
@@ -277,16 +279,21 @@ export default function Collect() {
               step={5}
               value={pct}
               onChange={(e) => setRatio(Number(e.target.value))}
-              aria-label="Cash share of the split"
+              aria-label={t('Cash share of the split')}
               className="mt-3 w-full accent-ink"
             />
             <div className="flex justify-between text-[11px] text-ink-faint">
-              <span>all cash</span>
+              <span>{t('all cash')}</span>
               <span className="num">{pct}/{100 - pct}</span>
-              <span>all online</span>
+              <span>{t('all online')}</span>
             </div>
             <Btn size="sm" variant="ghost" block className="mt-2.5" onClick={applySplit}>
-              Split {pct}/{100 - pct} ·{'\u00A0'}₹{money(cashShare)} cash + ₹{money(onlineShare)} online
+              {t('Split {cash}/{online} · ₹{cashAmt} cash + ₹{onlineAmt} online', {
+                cash: pct,
+                online: 100 - pct,
+                cashAmt: money(cashShare),
+                onlineAmt: money(onlineShare),
+              })}
             </Btn>
           </div>
         )}
@@ -296,8 +303,8 @@ export default function Collect() {
         <Card className="mt-4 p-4">
           <div className="flex items-end justify-between">
             <div>
-              <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Cash</p>
-              <p className="text-[12px] text-ink-faint">Count the bundle — notes, then coins</p>
+              <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Cash')}</p>
+              <p className="text-[12px] text-ink-faint">{t('Count the bundle — notes, then coins')}</p>
             </div>
             <div className="text-right">
               <p className="num text-[22px] leading-none font-medium">₹{money(cashTotal)}</p>
@@ -307,9 +314,9 @@ export default function Collect() {
           <DenomGrid counts={counts} onChange={setCounts} className="mt-3.5" />
 
           <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            <Btn size="sm" onClick={() => fillCash(outstanding)}>Fill ₹{money(outstanding)}</Btn>
-            <Btn size="sm" onClick={() => fillCash(outstanding - total + cashTotal)}>Fill balance ₹{money(Math.max(0, outstanding - total + cashTotal))}</Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setCounts({})}>Clear</Btn>
+            <Btn size="sm" onClick={() => fillCash(outstanding)}>{t('Fill ₹{amount}', { amount: money(outstanding) })}</Btn>
+            <Btn size="sm" onClick={() => fillCash(outstanding - total + cashTotal)}>{t('Fill balance ₹{amount}', { amount: money(Math.max(0, outstanding - total + cashTotal)) })}</Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setCounts({})}>{t('Clear')}</Btn>
           </div>
         </Card>
       )}
@@ -317,19 +324,19 @@ export default function Collect() {
       {modes.includes('online') && (
         <Card className="mt-4 p-4 space-y-3">
           <div className="flex items-end justify-between">
-            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Online</p>
+            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Online')}</p>
             <p className="num text-[20px] leading-none">₹{money(Number(online_.amount) || 0)}</p>
           </div>
           <UpiQr amount={Number(online_.amount) || 0} note={bill?.invoice_no || ''} />
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <Input mono inputMode="decimal" value={online_.amount} onChange={(e) => setOnlineEntry({ ...online_, amount: e.target.value })} placeholder="0" />
           </Field>
-          <Field label="UTR / reference number" hint="Copy it from the payment screen — the office reconciles on this.">
+          <Field label={t('UTR / reference number')} hint={t('Copy it from the payment screen — the office reconciles on this.')}>
             <Input mono value={online_.ref_no} onChange={(e) => setOnlineEntry({ ...online_, ref_no: e.target.value })} placeholder="UTR123456789012" autoCapitalize="characters" />
           </Field>
-          <Field label="Method (optional)">
+          <Field label={t('Method (optional)')}>
             <Select value={online_.note} onChange={(e) => setOnlineEntry({ ...online_, note: e.target.value })}>
-              <option value="">Select…</option>
+              <option value="">{t('Select…')}</option>
               <option>UPI — GPay</option>
               <option>UPI — PhonePe</option>
               <option>UPI — Paytm</option>
@@ -338,7 +345,7 @@ export default function Collect() {
               <option>RTGS</option>
             </Select>
           </Field>
-          <Field label="Screenshot (optional)" hint={online ? '' : 'Photos attach after sync if there’s no signal.'}>
+          <Field label={t('Screenshot (optional)')} hint={online ? '' : t('Photos attach after sync if there’s no signal.')}>
             <input
               type="file"
               accept="image/*"
@@ -352,25 +359,25 @@ export default function Collect() {
       {modes.includes('cheque') && (
         <Card className="mt-4 p-4 space-y-3">
           <div className="flex items-end justify-between">
-            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Cheque</p>
+            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Cheque')}</p>
             <p className="num text-[20px] leading-none">₹{money(Number(cheque.amount) || 0)}</p>
           </div>
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <Input mono inputMode="decimal" value={cheque.amount} onChange={(e) => setCheque({ ...cheque, amount: e.target.value })} placeholder="0" />
           </Field>
-          <Field label="Cheque number">
+          <Field label={t('Cheque number')}>
             <Input mono value={cheque.ref_no} onChange={(e) => setCheque({ ...cheque, ref_no: e.target.value })} placeholder="000123" inputMode="numeric" />
           </Field>
-          <Field label="Bank">
+          <Field label={t('Bank')}>
             <Select value={cheque.bank} onChange={(e) => setCheque({ ...cheque, bank: e.target.value })}>
-              <option value="">Select bank…</option>
-              {BANKS.map((b) => <option key={b}>{b}</option>)}
+              <option value="">{t('Select bank…')}</option>
+              {BANKS.map((b) => <option key={b} value={b}>{t(b)}</option>)}
             </Select>
           </Field>
-          <Field label="Cheque date">
+          <Field label={t('Cheque date')}>
             <Input type="date" mono value={cheque.cheque_date} onChange={(e) => setCheque({ ...cheque, cheque_date: e.target.value })} />
           </Field>
-          <Field label="Photo of the cheque (optional)">
+          <Field label={t('Photo of the cheque (optional)')}>
             <input
               type="file"
               accept="image/*"
@@ -384,19 +391,19 @@ export default function Collect() {
       {modes.includes('credit_note') && (
         <Card className="mt-4 p-4 space-y-3">
           <div className="flex items-end justify-between">
-            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Credit note</p>
+            <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Credit note')}</p>
             <p className="num text-[20px] leading-none">₹{money(Number(credit.amount) || 0)}</p>
           </div>
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <Input mono inputMode="decimal" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value })} placeholder="0" />
           </Field>
-          <Field label="Credit note number">
+          <Field label={t('Credit note number')}>
             <Input mono value={credit.ref_no} onChange={(e) => setCredit({ ...credit, ref_no: e.target.value })} placeholder="CN/2026/1042" />
           </Field>
-          <Field label="Reason">
+          <Field label={t('Reason')}>
             <Select value={credit.note} onChange={(e) => setCredit({ ...credit, note: e.target.value })}>
-              <option value="">Select reason…</option>
-              {CN_REASONS.map((r) => <option key={r}>{r}</option>)}
+              <option value="">{t('Select reason…')}</option>
+              {CN_REASONS.map((r) => <option key={r} value={r}>{t(r)}</option>)}
             </Select>
           </Field>
         </Card>
@@ -406,8 +413,8 @@ export default function Collect() {
         <Card className="mt-4 p-4 space-y-3">
           <div className="flex items-end justify-between">
             <div>
-              <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">Cash discount (CD)</p>
-              <p className="text-[12px] text-ink-faint">Discount allowed on prompt or cash payment</p>
+              <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Cash discount (CD)')}</p>
+              <p className="text-[12px] text-ink-faint">{t('Discount allowed on prompt or cash payment')}</p>
             </div>
             <p className="num text-[20px] leading-none">₹{money(Number(cd.amount) || 0)}</p>
           </div>
@@ -428,11 +435,11 @@ export default function Collect() {
               })}
             </div>
           )}
-          <Field label="Discount amount">
+          <Field label={t('Discount amount')}>
             <Input mono inputMode="decimal" value={cd.amount} onChange={(e) => setCd({ ...cd, amount: e.target.value })} placeholder="0" />
           </Field>
-          <Field label="Note (optional)">
-            <Input value={cd.note} onChange={(e) => setCd({ ...cd, note: e.target.value })} placeholder="e.g. 2% CD on spot cash" />
+          <Field label={t('Note (optional)')}>
+            <Input value={cd.note} onChange={(e) => setCd({ ...cd, note: e.target.value })} placeholder={t('e.g. 2% CD on spot cash')} />
           </Field>
         </Card>
       )}
@@ -445,19 +452,19 @@ export default function Collect() {
       <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur lg:bottom-[calc(88px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[560px] px-4 py-3 lg:max-w-[760px]">
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="text-[12.5px] text-ink-soft">Collecting</span>
+            <span className="text-[12.5px] text-ink-soft">{t('Collecting')}</span>
             <span className="flex items-baseline gap-2">
               <span className="num text-[20px] font-medium">₹{money(total)}</span>
-              <span className="num text-[12.5px] text-ink-faint">of ₹{money(outstanding)}</span>
+              <span className="num text-[12.5px] text-ink-faint">{t('of ₹{amount}', { amount: money(outstanding) })}</span>
             </span>
           </div>
           {total > 0 && shortfall > 1 && (
             <p className="mb-2 text-[12.5px] text-attention">
-              ₹{money(shortfall)} will stay outstanding on this bill.
+              {t('₹{amount} will stay outstanding on this bill.', { amount: money(shortfall) })}
             </p>
           )}
           <Btn variant="settled" size="lg" block disabled={busy || total <= 0} onClick={submit}>
-            {busy ? 'Saving…' : `Save collection · ₹${money(total)}`}
+            {busy ? t('Saving…') : t('Save collection · ₹{amount}', { amount: money(total) })}
           </Btn>
         </div>
       </div>

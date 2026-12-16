@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/context.jsx';
 import { useDarkMode } from '../lib/hooks.js';
+import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { Btn, ErrorNote, Field, Input, cx } from '../components/ui.jsx';
 
 export default function Login() {
   const { login, register, user } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const { dark, toggle: toggleDark } = useDarkMode();
@@ -52,35 +54,53 @@ export default function Login() {
               <path d="M3 10h15M3 14h10M3 6h18" />
             </svg>
           </span>
-          <span className="text-[13px] font-semibold tracking-tight text-ink">Field Ledger</span>
+          <span className="text-[13px] font-semibold tracking-tight text-ink">{t('Field Ledger')}</span>
         </div>
-        <button
-          type="button"
-          onClick={toggleDark}
-          className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
-          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        >
-          {dark ? (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-          ) : (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          )}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <LangToggle />
+          <button
+            type="button"
+            onClick={toggleDark}
+            className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
+            aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
+          >
+            {dark ? (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            )}
+          </button>
+        </div>
       </header>
 
-      <section className="flex-1 flex items-center justify-center px-5 py-8 sm:px-10 sm:py-10">
+      <section className="relative flex-1 flex items-center justify-center px-5 py-8 sm:px-10 sm:py-10">
+        <div className="hidden lg:flex items-center gap-2 absolute right-6 top-5">
+          <LangToggle />
+          <button
+            type="button"
+            onClick={toggleDark}
+            className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
+            aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
+          >
+            {dark ? (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            )}
+          </button>
+        </div>
         <div className="anim-rise w-full max-w-sm">
           {/* Product lockup — hidden on desktop where the side panel carries it. */}
           <div className="mb-8 lg:hidden">
-            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint">Field Ledger</p>
+            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint">{t('Field Ledger')}</p>
             <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-ink">
-              {mode === 'signin' ? 'Sign in' : 'Create your login'}
+              {mode === 'signin' ? t('Sign in') : t('Create your login')}
             </h1>
           </div>
 
           <form onSubmit={submit} className="space-y-5">
             {/* Mode toggle — above the fields so switching feels like changing screens. */}
-            <div className="flex rounded-lg border border-line bg-surface/60 p-0.5" role="tablist" aria-label="Sign in or create a login">
+            <div className="flex rounded-lg border border-line bg-surface/60 p-0.5" role="tablist" aria-label={t('Sign in or create a login')}>
               <button
                 type="button"
                 role="tab"
@@ -91,7 +111,7 @@ export default function Login() {
                   mode === 'signin' ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-paper hover:text-ink'
                 )}
               >
-                Sign in
+                {t('Sign in')}
               </button>
               <button
                 type="button"
@@ -103,11 +123,11 @@ export default function Login() {
                   mode === 'signup' ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-paper hover:text-ink'
                 )}
               >
-                Create login
+                {t('Create login')}
               </button>
             </div>
 
-            <Field label="Login code" hint={mode === 'signup' ? '3-20 letters, numbers or dashes — e.g. RAMESH-S' : 'Your office gave you this.'}>
+            <Field label={t('Login code')} hint={mode === 'signup' ? t('3-20 letters, numbers or dashes — e.g. RAMESH-S') : t('Your office gave you this.')}>
               <Input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -124,19 +144,19 @@ export default function Login() {
             </Field>
 
             {mode === 'signup' && (
-              <Field label="Your name">
+              <Field label={t('Your name')}>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="name"
-                  placeholder="Ramesh Yadav"
+                  placeholder={t('Ramesh Yadav')}
                   maxLength={60}
                   required
                 />
               </Field>
             )}
 
-            <Field label="Password" hint={mode === 'signup' ? 'At least 6 characters.' : undefined}>
+            <Field label={t('Password')} hint={mode === 'signup' ? t('At least 6 characters.') : undefined}>
               <Input
                 type="password"
                 value={password}
@@ -151,7 +171,7 @@ export default function Login() {
             <ErrorNote>{error}</ErrorNote>
 
             <Btn type="submit" variant="primary" size="lg" block disabled={busy}>
-              {busy ? (mode === 'signin' ? 'Signing in…' : 'Creating…') : (mode === 'signin' ? 'Sign in' : 'Create login')}
+              {busy ? (mode === 'signin' ? t('Signing in…') : t('Creating…')) : (mode === 'signin' ? t('Sign in') : t('Create login'))}
             </Btn>
           </form>
 
@@ -159,21 +179,21 @@ export default function Login() {
             {mode === 'signin' ? (
               <>
                 <button type="button" onClick={() => { setMode('signup'); setError(null); setCode(''); setPassword(''); setName(''); }} className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
-                  New salesman? Create your own login
+                  {t('New salesman? Create your own login')}
                 </button>
                 <br />
-                <span className="block mt-2 text-[12.5px] text-ink-faint">Lost your login? Ask the back office to reset it.</span>
+                <span className="block mt-2 text-[12.5px] text-ink-faint">{t('Lost your login? Ask the back office to reset it.')}</span>
               </>
             ) : (
               <button type="button" onClick={() => { setMode('signin'); setError(null); setCode(''); setPassword(''); setName(''); }} className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
-                Already have a login? Sign in
+                {t('Already have a login? Sign in')}
               </button>
             )}
           </p>
 
           {/* Footer hint — present on both modes so the screen doesn't feel naked. */}
           <p className="mt-5 text-[11.5px] text-ink-faint text-center">
-            Signup creates field accounts only. Office logins are provisioned privately.
+            {t('Signup creates field accounts only. Office logins are provisioned privately.')}
           </p>
         </div>
       </section>
@@ -181,22 +201,19 @@ export default function Login() {
       {/* Desktop side statement — mirrors the existing panel, but deliberately quiet. */}
       <section className="hidden lg:flex flex-col justify-between bg-ink px-12 py-14 text-paper" aria-hidden="true">
         <div>
-          <p className="text-[13px] font-medium uppercase tracking-[0.18em] text-paper/60">Field Ledger</p>
+          <p className="text-[13px] font-medium uppercase tracking-[0.18em] text-paper/60">{t('Field Ledger')}</p>
           <h1 className="mt-8 max-w-md text-[34px] font-semibold leading-[1.15] tracking-tight">
-            Every rupee and every invoice, traceable.
+            {t('Every rupee and every invoice, traceable.')}
           </h1>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/70">
-            Salesmen log delivery, collection, cancellation and shortage from the shop counter.
-            The back office sees what is expected, what is collected, and exactly what is outstanding.
+            {t('Salesmen log delivery, collection, cancellation and shortage from the shop counter. The back office sees what is expected, what is collected, and exactly what is outstanding.')}
           </p>
         </div>
 
         <div className="max-w-md">
-          <p className="text-[12px] uppercase tracking-wider text-paper/50">The whole product, in one line</p>
+          <p className="text-[12px] uppercase tracking-wider text-paper/50">{t('The whole product, in one line')}</p>
           <pre className="num mt-3 whitespace-pre-wrap rounded-lg border border-paper/15 bg-paper/5 p-4 text-[13px] leading-relaxed text-paper/90">
-{`Expected = Bills − Cancelled − Short
-Actual   = Cash + Online + Cheque + Credit note
-Variance = Expected − Actual`}
+            {t('Expected = Bills − Cancelled − Short\nActual   = Cash + Online + Cheque + Credit note\nVariance = Expected − Actual')}
           </pre>
         </div>
       </section>

@@ -3,6 +3,7 @@ import { useApi, useTitle } from '../../lib/hooks.js';
 import { useToast } from '../../lib/context.jsx';
 import { downloadExport } from '../../lib/api.js';
 import { dateLabel, timeLabel, todayISO, shiftISO } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Chips, EmptyState, ErrorNote, Input, Loading, Pill, ResponsiveTable, col, cx,
 } from '../../components/ui.jsx';
@@ -34,14 +35,14 @@ const ACTIONS = [
 ];
 
 /** Best-effort human summary of the details JSONB bag. */
-function detailLine(d) {
+function detailLine(d, t) {
   if (!d) return null;
   const parts = [];
   if (d.amount != null) parts.push(<span key="a">₹<span className="num">{Number(d.amount).toLocaleString('en-IN')}</span></span>);
-  if (d.bills_removed != null) parts.push(<span key="b" className="num">{d.bills_removed} bill{d.bills_removed === 1 ? '' : 's'}</span>);
-  if (d.shop_removed) parts.push(<span key="c">shop also removed</span>);
+  if (d.bills_removed != null) parts.push(<span key="b" className="num">{d.bills_removed === 1 ? t('1 bill') : t('{count} bills', { count: d.bills_removed })}</span>);
+  if (d.shop_removed) parts.push(<span key="c">{t('shop also removed')}</span>);
   if (d.swept != null) parts.push(<span key="d" className="num">{d.swept}</span>);
-  if (d.restorable_until) parts.push(<span key="e">restorable until {dateLabel(String(d.restorable_until).slice(0, 10))}</span>);
+  if (d.restorable_until) parts.push(<span key="e">{t('restorable until {date}', { date: dateLabel(String(d.restorable_until).slice(0, 10)) })}</span>);
   return parts.length ? parts.map((p, i) => <span key={i} className="inline-flex items-center gap-1">{i > 0 && <span className="text-ink-faint">·</span>}{p}</span>) : null;
 }
 
@@ -49,6 +50,7 @@ const PAGE_SIZE = 50;
 
 export default function Audit() {
   useTitle('Audit log');
+  const { t } = useI18n();
   const { push } = useToast();
   const [action, setAction] = useState('all');
   const [exporting, setExporting] = useState(null);
@@ -82,8 +84,8 @@ export default function Audit() {
     setExporting(format);
     try {
       await downloadExport('audit', Object.fromEntries(new URLSearchParams(params)), format);
-      const scope = range.enabled ? `${dateLabel(range.from)} → ${dateLabel(range.to)}` : 'all time';
-      push(`Audit log (${scope}) exported as ${format.toUpperCase()}.`, 'success');
+      const scope = range.enabled ? `${dateLabel(range.from)} → ${dateLabel(range.to)}` : t('all time');
+      push(t('Audit log ({scope}) exported as {format}.', { scope, format: format.toUpperCase() }), 'success');
     } catch (err) {
       push(err.message, 'error');
     } finally {
@@ -97,8 +99,7 @@ export default function Audit() {
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <p className="text-[13px] text-ink-soft">
-          Every delete, hard delete, restore, and wipe — <span className="num font-medium">{data ? total : '…'}</span> recorded.
-          Append-only: entries can never be edited or removed.
+          {t('Every delete, hard delete, restore, and wipe — {total} recorded. Append-only: entries can never be edited or removed.', { total: data ? total : '…' })}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           <Btn size="sm" onClick={() => exportLog('xlsx')} disabled={!!exporting}>Excel</Btn>
@@ -110,7 +111,7 @@ export default function Audit() {
         className="mb-3"
         value={action}
         onChange={setActionPage}
-        options={ACTIONS.map((a) => ({ ...a, count: undefined }))}
+        options={ACTIONS.map((a) => ({ ...a, label: t(a.label), count: undefined }))}
       />
 
       {/* Date range — applies to the list and both exports together. */}
@@ -124,27 +125,27 @@ export default function Audit() {
           )}
           aria-pressed={range.enabled}
         >
-          {range.enabled ? 'Filtered by date' : 'All time'}
+          {range.enabled ? t('Filtered by date') : t('All time')}
         </button>
         {range.enabled && (
           <>
-            <Input type="date" value={range.from} onChange={(e) => { setRangePart('from')(e); setPage(1); }} className="h-10 w-full min-[420px]:w-[150px] min-h-[38px]" aria-label="From date" />
+            <Input type="date" value={range.from} onChange={(e) => { setRangePart('from')(e); setPage(1); }} className="h-10 w-full min-[420px]:w-[150px] min-h-[38px]" aria-label={t('From date')} />
             <span className="text-[12px] text-ink-faint">→</span>
-            <Input type="date" value={range.to} onChange={(e) => { setRangePart('to')(e); setPage(1); }} className="h-10 w-full min-[420px]:w-[150px] min-h-[38px]" aria-label="To date" />
+            <Input type="date" value={range.to} onChange={(e) => { setRangePart('to')(e); setPage(1); }} className="h-10 w-full min-[420px]:w-[150px] min-h-[38px]" aria-label={t('To date')} />
             <span className="text-[12px] text-ink-faint">
-              {range.from > range.to ? <span className="text-attention">From is after to</span> : 'filtering the list and both exports'}
+              {range.from > range.to ? <span className="text-attention">{t('From is after to')}</span> : t('filtering the list and both exports')}
             </span>
           </>
         )}
       </div>
 
-      {loading ? <Loading label="Loading the log…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
+      {loading ? <Loading label={t('Loading the log…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
         <EmptyState
           icon="📜"
-          title="Nothing recorded"
+          title={t('Nothing recorded')}
           body={range.enabled || action !== 'all'
-            ? 'No entries match these filters — widen the date range or switch the action filter.'
-            : 'Deletes, restores and purges will appear here with who did them and when.'}
+            ? t('No entries match these filters — widen the date range or switch the action filter.')
+            : t('Deletes, restores and purges will appear here with who did them and when.')}
         />
       ) : (
         <ResponsiveTable
@@ -157,15 +158,15 @@ export default function Audit() {
               </span>
             ), null, 'top'),
             col('Action', (e) => (
-              <Pill tone={ACTION_TONE[e.action] || 'neutral'}>{ACTION_LABEL[e.action] || e.action}</Pill>
+              <Pill tone={ACTION_TONE[e.action] || 'neutral'}>{t(ACTION_LABEL[e.action] || e.action)}</Pill>
             ), null, 'mid'),
             col('What', (e) => (
               <span>
                 <span className="block text-[13.5px] font-medium">{e.label || '—'}</span>
                 <span className="text-[11.5px] text-ink-faint">
-                  {ENTITY_LABEL[e.entity] || e.entity}
+                  {t(ENTITY_LABEL[e.entity] || e.entity)}
                   {e.entity_id != null && <span className="num"> #{e.entity_id}</span>}
-                  {detailLine(e.details) && <span className="ml-1.5 inline-flex items-center gap-1 text-ink-soft">· {detailLine(e.details)}</span>}
+                  {detailLine(e.details, t) && <span className="ml-1.5 inline-flex items-center gap-1 text-ink-soft">· {detailLine(e.details, t)}</span>}
                 </span>
               </span>
             )),
@@ -177,7 +178,7 @@ export default function Audit() {
             )),
           ]}
           rows={entries}
-          empty={<p className="py-10 text-center text-ink-faint">No entries for this filter.</p>}
+          empty={<p className="py-10 text-center text-ink-faint">{t('No entries for this filter.')}</p>}
         />
       )}
 
@@ -185,15 +186,17 @@ export default function Audit() {
       {pages > 1 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5">
           <p className="num text-[12.5px] text-ink-soft">
-            Page <span className="font-medium text-ink">{data?.page || page}</span> of{' '}
-            <span className="font-medium text-ink">{pages}</span>
-            {' '}· {total} {total === 1 ? 'entry' : 'entries'}
+            {t('Page {page} of {pages} · {items}', {
+              page: data?.page || page,
+              pages,
+              items: total === 1 ? t('1 entry') : t('{count} entries', { count: total }),
+            })}
           </p>
           <div className="flex items-center gap-1.5">
-            <Btn size="sm" onClick={() => setPage(1)} disabled={page <= 1}>First</Btn>
-            <Btn size="sm" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}>Prev</Btn>
-            <Btn size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}>Next</Btn>
-            <Btn size="sm" onClick={() => setPage(pages)} disabled={page >= pages}>Last</Btn>
+            <Btn size="sm" onClick={() => setPage(1)} disabled={page <= 1}>{t('First')}</Btn>
+            <Btn size="sm" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}>{t('Prev')}</Btn>
+            <Btn size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}>{t('Next')}</Btn>
+            <Btn size="sm" onClick={() => setPage(pages)} disabled={page >= pages}>{t('Last')}</Btn>
           </div>
         </div>
       )}

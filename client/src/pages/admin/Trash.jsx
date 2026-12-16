@@ -3,6 +3,7 @@ import { useApi, useTitle } from '../../lib/hooks.js';
 import { useAuth, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { dateLabel } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, EmptyState, ErrorNote, Loading, Pill, PurgeSheet, RefreshButton, SectionTitle,
 } from '../../components/ui.jsx';
@@ -18,6 +19,7 @@ function daysLeft(expiresAt) {
 
 export default function Trash() {
   useTitle('Trash');
+  const { t } = useI18n();
   const { push } = useToast();
   const { reauth } = useAuth();
   const [busy, setBusy] = useState(null); // trash id currently being acted on
@@ -41,7 +43,10 @@ export default function Trash() {
 
   const restore = (e) => act(e.id,
     () => api.post(`/admin/trash/${e.id}/restore`, {}),
-    `${ENTITY_LABEL[e.entity]} restored — ${e.label} is back in the ledger.`);
+    t('{entity} restored — {label} is back in the ledger.', {
+      entity: t(ENTITY_LABEL[e.entity] || e.entity),
+      label: e.label,
+    }));
 
   // Erase-forever re-authenticates the admin first (POST /auth/reauth) and
   // only then calls the purge — the server double-checks the password again
@@ -51,7 +56,7 @@ export default function Trash() {
     try {
       await reauth(password);
       await api.post(`/admin/trash/${erasing.id}/purge`, { password, reason });
-      push(`Erased ${erasing.label} permanently.`, 'success');
+      push(t('Erased {label} permanently.', { label: erasing.label }), 'success');
       setErasing(null);
       reload();
     } catch (err) {
@@ -66,27 +71,26 @@ export default function Trash() {
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <p className="text-[13px] text-ink-soft">
-          Hard-deleted records live here for <span className="num font-medium">30 days</span> and can be
-          put back exactly as they were. After 30 days they wipe automatically.
+          {t('Hard-deleted records live here for 30 days and can be put back exactly as they were. After 30 days they wipe automatically.')}
         </p>
         <div className="flex items-center gap-2">
           {data?.swept > 0 && (
-            <Pill tone="neutral"><span className="num">{data.swept}</span> expired &amp; swept</Pill>
+            <Pill tone="neutral">{t('{count} expired & swept', { count: data.swept })}</Pill>
           )}
-          <RefreshButton label="Refresh trash" />
+          <RefreshButton label={t('Refresh trash')} />
         </div>
       </div>
 
-      {loading ? <Loading label="Opening the bin…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
+      {loading ? <Loading label={t('Opening the bin…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : entries.length === 0 ? (
         <EmptyState
           icon="🗑"
-          title="The bin is empty"
-          body="Hard deletes from Bills, Shops and Salesmen wait here for 30 days before auto-wiping."
+          title={t('The bin is empty')}
+          body={t('Hard deletes from Bills, Shops and Salesmen wait here for 30 days before auto-wiping.')}
         />
       ) : (
         <div className="space-y-2.5">
-          <SectionTitle hint={`${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} restorable`}>
-            In the bin
+          <SectionTitle hint={entries.length === 1 ? t('1 entry restorable') : t('{count} entries restorable', { count: entries.length })}>
+            {t('In the bin')}
           </SectionTitle>
           {entries.map((e) => {
             const left = daysLeft(e.expires_at);
@@ -96,21 +100,21 @@ export default function Trash() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Pill tone={ENTITY_TONE[e.entity] || 'neutral'}>{ENTITY_LABEL[e.entity] || e.entity}</Pill>
+                      <Pill tone={ENTITY_TONE[e.entity] || 'neutral'}>{t(ENTITY_LABEL[e.entity] || e.entity)}</Pill>
                       <p className="text-[14.5px] font-medium">{e.label}</p>
                     </div>
                     <p className="mt-1 text-[12.5px] text-ink-faint">
-                      Deleted {dateLabel(String(e.deleted_at).slice(0, 10))} by {e.deleted_by_name || '—'}
-                      {e.bill_count > 0 && <> · <span className="num">{e.bill_count}</span> bill{e.bill_count === 1 ? '' : 's'} inside</>}
+                      {t('Deleted {date} by {by}', { date: dateLabel(String(e.deleted_at).slice(0, 10)), by: e.deleted_by_name || '—' })}
+                      {e.bill_count > 0 && ` ${t(e.bill_count === 1 ? '· 1 bill inside' : '· {count} bills inside', { count: e.bill_count })}`}
                     </p>
                     <p className={`num mt-0.5 text-[12.5px] ${urgent ? 'font-medium text-attention' : 'text-ink-soft'}`}>
-                      {urgent ? '⚠ ' : ''}Restorable for {left} more {left === 1 ? 'day' : 'days'}
+                      {urgent ? '⚠ ' : ''}{t(left === 1 ? 'Restorable for 1 more day' : 'Restorable for {days} more days', { days: left })}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Btn size="sm" onClick={() => restore(e)} disabled={busy === e.id}>Restore</Btn>
+                    <Btn size="sm" onClick={() => restore(e)} disabled={busy === e.id}>{t('Restore')}</Btn>
                     <Btn size="sm" variant="outlineDanger" onClick={() => setErasing(e)} disabled={busy === e.id}>
-                      Erase forever
+                      {t('Erase forever')}
                     </Btn>
                   </div>
                 </div>
@@ -123,8 +127,8 @@ export default function Trash() {
       <PurgeSheet
         open={!!erasing}
         onClose={() => setErasing(null)}
-        title={`Erase ${erasing?.label || ''} forever?`}
-        description="This wipes the snapshot from the bin. After this, restore is impossible — even the 30-day window cannot bring it back."
+        title={t('Erase {label} forever?', { label: erasing?.label || '' })}
+        description={t('This wipes the snapshot from the bin. After this, restore is impossible — even the 30-day window cannot bring it back.')}
         onConfirm={handleErase}
         busy={eraseBusy}
       />

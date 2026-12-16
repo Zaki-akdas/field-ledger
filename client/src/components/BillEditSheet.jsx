@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
+import { useI18n } from '../lib/i18n.jsx';
 import { Btn, ErrorNote, Field, Input, Select } from './ui.jsx';
 import { Sheet } from './ui.jsx';
 
@@ -12,6 +13,7 @@ import { Sheet } from './ui.jsx';
  * already been collected, never onto a duplicate invoice).
  */
 export default function BillEditSheet({ bill, onClose, onSaved }) {
+  const { t } = useI18n();
   const people = useApi('/salesmen');
   const history = useApi(bill ? `/bills/${bill.id}` : null);
   const [form, setForm] = useState(null);
@@ -51,10 +53,10 @@ export default function BillEditSheet({ bill, onClose, onSaved }) {
   const save = async () => {
     setError(null);
     const amt = Number(form.amount);
-    if (!form.invoice_no.trim()) return setError('Invoice number cannot be empty.');
-    if (!Number.isFinite(amt) || amt <= 0) return setError('Enter a bill amount greater than zero.');
+    if (!form.invoice_no.trim()) return setError(t('Invoice number cannot be empty.'));
+    if (!Number.isFinite(amt) || amt <= 0) return setError(t('Enter a bill amount greater than zero.'));
     if ((bill.collected_amount || 0) > 0 && amt < bill.collected_amount) {
-      return setError(`₹${money(bill.collected_amount)} is already collected — the amount cannot go below that.`);
+      return setError(t('₹{amount} is already collected — the amount cannot go below that.', { amount: money(bill.collected_amount) }));
     }
     setBusy(true);
     try {
@@ -85,32 +87,32 @@ export default function BillEditSheet({ bill, onClose, onSaved }) {
     <Sheet
       open
       onClose={onClose}
-      title={`Edit ${bill.invoice_no}`}
+      title={t('Edit {invoice}', { invoice: bill.invoice_no })}
       footer={(
         <>
-          <Btn variant="secondary" block onClick={onClose} disabled={busy}>Cancel</Btn>
-          <Btn variant="primary" block disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save changes'}</Btn>
+          <Btn variant="secondary" block onClick={onClose} disabled={busy}>{t('Cancel')}</Btn>
+          <Btn variant="primary" block disabled={busy} onClick={save}>{busy ? t('Saving…') : t('Save changes')}</Btn>
         </>
       )}
     >
       <div className="space-y-3.5">
         {(bill.collected_amount || 0) > 0 && (
           <p className="num rounded-lg bg-paper px-3 py-2 text-[12.5px] text-ink-soft">
-            ₹{money(bill.collected_amount)} already collected against this bill.
+            {t('₹{amount} already collected against this bill.', { amount: money(bill.collected_amount) })}
           </p>
         )}
 
-        <p className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-faint">Bill</p>
-        <Field label="Invoice number">
+        <p className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Bill')}</p>
+        <Field label={t('Invoice number')}>
           <Input mono value={form.invoice_no} onChange={set('invoice_no')} autoCapitalize="characters" />
         </Field>
-        <Field label="Amount (₹)">
+        <Field label={t('Amount (₹)')}>
           <Input mono inputMode="decimal" value={form.amount} onChange={set('amount')} placeholder="0" />
         </Field>
-        <Field label="Bill date">
+        <Field label={t('Bill date')}>
           <Input type="date" mono value={form.bill_date} onChange={set('bill_date')} />
         </Field>
-        <Field label="Salesman / route">
+        <Field label={t('Salesman / route')}>
           <Select value={form.salesman_id} onChange={set('salesman_id')}>
             {(people.data?.salesmen || []).map((s) => (
               <option key={s.id} value={s.id}>{s.code} · {s.name}</option>
@@ -118,31 +120,31 @@ export default function BillEditSheet({ bill, onClose, onSaved }) {
           </Select>
         </Field>
 
-        <p className="pt-1 text-[11.5px] font-semibold uppercase tracking-wider text-ink-faint">Shop card</p>
-        <Field label="Shop name">
+        <p className="pt-1 text-[11.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Shop card')}</p>
+        <Field label={t('Shop name')}>
           <Input value={form.shop_name} onChange={set('shop_name')} />
         </Field>
-        <Field label="Area">
+        <Field label={t('Area')}>
           <Input value={form.shop_area} onChange={set('shop_area')} placeholder="—" />
         </Field>
         <div className="grid grid-cols-2 gap-2.5">
-          <Field label="Owner">
+          <Field label={t('Owner')}>
             <Input value={form.shop_owner} onChange={set('shop_owner')} placeholder="—" />
           </Field>
-          <Field label="Phone">
+          <Field label={t('Phone')}>
             <Input mono inputMode="tel" value={form.shop_phone} onChange={set('shop_phone')} placeholder="—" />
           </Field>
         </div>
 
         <p className="text-[12px] leading-snug text-ink-faint">
-          Every change is recorded with who made it and what it was — the salesman sees the same history on the bill.
+          {t('Every change is recorded with who made it and what it was — the salesman sees the same history on the bill.')}
         </p>
         <ErrorNote>{error}</ErrorNote>
 
         {(history.data?.edits?.length || 0) > 0 && (
           <div className="border-t border-line pt-3">
             <p className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-faint">
-              Recent changes · {history.data.edits.length}
+              {t('Recent changes · {count}', { count: history.data.edits.length })}
             </p>
             <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1">
               {history.data.edits.slice(0, 10).map((e) => (

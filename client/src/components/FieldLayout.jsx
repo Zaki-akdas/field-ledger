@@ -4,6 +4,7 @@ import { useAuth, useSync } from '../lib/context.jsx';
 import { useApi, useDarkMode } from '../lib/hooks.js';
 import { useRealtime } from '../lib/realtime.js';
 import { todayISO, money } from '../lib/format.js';
+import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { cx, Money, Spinner, RefreshButton } from './ui.jsx';
 
 const NAV = [
@@ -22,6 +23,7 @@ function NavIcon({ path }) {
 
 export default function FieldLayout() {
   const { user } = useAuth();
+  const { t, lang } = useI18n();
   const { online, queue, flushing, flush, lastSyncedAt } = useSync();
   const location = useLocation();
 
@@ -100,21 +102,29 @@ export default function FieldLayout() {
           : null;
 
   const SYNC_BANNER = {
-    syncing: { tone: 'attention', text: `Syncing ${queue.length} ${queue.length === 1 ? 'entry' : 'entries'}…` },
-    queued: { tone: 'attention', text: `${queue.length} ${queue.length === 1 ? 'entry is' : 'entries are'} waiting to sync` },
+    syncing: {
+      tone: 'attention',
+      text: queue.length === 1 ? t('Syncing 1 entry…') : t('Syncing {count} entries…', { count: queue.length }),
+    },
+    queued: {
+      tone: 'attention',
+      text: queue.length === 1 ? t('1 entry is waiting to sync') : t('{count} entries are waiting to sync', { count: queue.length }),
+    },
     offline: {
       tone: 'attention',
       text: queue.length > 0
-        ? `${queue.length} ${queue.length === 1 ? 'entry is' : 'entries are'} saved on this phone — will sync when signal returns`
-        : 'No signal — entries you make are saved and sync automatically',
+        ? (queue.length === 1
+          ? t('1 entry is saved on this phone — will sync when signal returns')
+          : t('{count} entries are saved on this phone — will sync when signal returns', { count: queue.length }))
+        : t('No signal — entries you make are saved and sync automatically'),
     },
-    synced: { tone: 'settled', text: 'All entries synced' },
+    synced: { tone: 'settled', text: t('All entries synced') },
   };
   const banner = syncState ? SYNC_BANNER[syncState] : null;
   const pill = {
-    syncing: { label: 'Syncing…', cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
-    queued: { label: `${queue.length} queued`, cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
-    offline: { label: 'Offline', cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
+    syncing: { label: t('Syncing…'), cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
+    queued: { label: t('{count} queued', { count: queue.length }), cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
+    offline: { label: t('Offline'), cls: 'border-attention/40 bg-attention-tint text-attention-deep' },
     synced: null,
   }[syncState];
 
@@ -126,19 +136,19 @@ export default function FieldLayout() {
           <NavLink
             to="/field/me"
             state={originTab ? { back: originTab } : undefined}
-            aria-label="My numbers — full day breakdown"
-            title="My numbers — full day breakdown"
+            aria-label={t('My numbers — full day breakdown')}
+            title={t('My numbers — full day breakdown')}
             className="group min-w-0 block rounded-lg px-0.5 py-0.5 -ml-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:opacity-70"
           >
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">
-              Today · {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}{usingOpenRoute ? ' · Open route' : ''}
+              {t('Today')} · {new Date().toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: '2-digit', month: 'short' })}{usingOpenRoute ? ` · ${t('Open route')}` : ''}
             </p>
             <p className="num text-[22px] leading-tight font-medium">
               {loading && !data ? <span className="text-ink-faint text-base">…</span> : <Money value={collected} />}
               {allCollected && (
                 <svg
                   role="img"
-                  aria-label="Everything collected today"
+                  aria-label={t('Everything collected today')}
                   viewBox="0 0 24 24"
                   width="15"
                   height="15"
@@ -152,26 +162,26 @@ export default function FieldLayout() {
                   <path d="M20 6L9 17l-5-5" />
                 </svg>
               )}
-              <span className="ml-2 text-[11.5px] font-sans font-normal text-ink-faint">collected</span>
+              <span className="ml-2 text-[11.5px] font-sans font-normal text-ink-faint">{t('collected')}</span>
             </p>
             <p className="num mt-0.5 text-[11.5px] leading-tight text-ink-soft flex flex-wrap gap-x-1">
               {loading && !data ? '…' : usingOpenRoute ? (
                 <>
-                  <span><span className="font-medium text-ink">{data.open_route?.bill_count || 0}</span> active bills</span>
+                  <span><span className="font-medium text-ink">{data.open_route?.bill_count || 0}</span> {t('active bills')}</span>
                   <span aria-hidden>·</span>
-                  <span>due <span className="font-medium text-ink">₹{money(due)}</span></span>
+                  <span>{t('due')} <span className="font-medium text-ink">₹{money(due)}</span></span>
                   <span aria-hidden>·</span>
-                  <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> pending</span>
+                  <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> {t('pending')}</span>
                 </>
               ) : (
                 <>
-                  <span>billed <span className="font-medium text-ink">₹{money(billed)}</span></span>
+                  <span>{t('billed')} <span className="font-medium text-ink">₹{money(billed)}</span></span>
                   <span aria-hidden>·</span>
-                  <span>due <span className="font-medium text-ink">₹{money(due)}</span></span>
+                  <span>{t('due')} <span className="font-medium text-ink">₹{money(due)}</span></span>
                   <span aria-hidden>·</span>
-                  <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> pending</span>
+                  <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> {t('pending')}</span>
                   <span aria-hidden>·</span>
-                  <span><span className="font-medium">{deliveredCount}</span> delivered</span>
+                  <span><span className="font-medium">{deliveredCount}</span> {t('delivered')}</span>
                 </>
               )}
               <svg
@@ -198,13 +208,14 @@ export default function FieldLayout() {
             )}
             <span
               className={cx('h-2 w-2 rounded-full', online ? (rtConnected ? 'bg-settled animate-pulse' : 'bg-settled') : 'bg-attention')}
-              title={online ? (rtConnected ? 'Live — changes sync in real-time' : 'Connected') : 'No connection'}
+              title={online ? (rtConnected ? t('Live — changes sync in real-time') : t('Connected')) : t('No connection')}
             />
+            <LangToggle />
             <button
               type="button"
               onClick={toggleDark}
               className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
-              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
             >
               {dark ? (
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -212,7 +223,7 @@ export default function FieldLayout() {
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
               )}
             </button>
-            <RefreshButton label="Refresh data" className="h-8 w-8" />
+            <RefreshButton label={t('Refresh data')} className="h-8 w-8" />
             <span className="hidden sm:inline text-[12px] text-ink-soft">{user?.name}</span>
           </div>
         </div>
@@ -232,7 +243,7 @@ export default function FieldLayout() {
                 disabled={flushing || !online}
                 className="shrink-0 rounded-md border border-attention/40 bg-surface px-2.5 py-1 text-[12px] font-medium text-attention-deep disabled:opacity-50"
               >
-                {online ? 'Sync now' : 'No signal'}
+                {online ? t('Sync now') : t('No signal')}
               </button>
             )}
           </div>
@@ -272,7 +283,7 @@ export default function FieldLayout() {
                     )
                   }
                   </span>
-                  {item.label}
+                  {t(item.label)}
                 </>
               )}
             </NavLink>
@@ -284,6 +295,7 @@ export default function FieldLayout() {
 }
 
 export function FieldHeader({ title, back, backState, right }) {
+  const { t } = useI18n();
   return (
     <div className="mb-4 flex items-center gap-3">
       {back && (
@@ -295,7 +307,7 @@ export function FieldHeader({ title, back, backState, right }) {
           to={back}
           state={backState}
           replace
-          aria-label="Back"
+          aria-label={t('Back')}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft hover:text-ink"
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -311,11 +323,12 @@ export function FieldHeader({ title, back, backState, right }) {
 
 export function QueuedList() {
   const { queue } = useSync();
+  const { t } = useI18n();
   if (!queue.length) return null;
   return (
     <div className="mt-4 rounded-xl border border-line bg-surface">
       <p className="border-b border-line px-3.5 py-2 text-[12px] font-medium uppercase tracking-wider text-ink-faint">
-        Waiting to sync
+        {t('Waiting to sync')}
       </p>
       <ul className="divide-y divide-line">
         {queue.map((op) => (

@@ -2,10 +2,11 @@ import { Fragment, useMemo } from 'react';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { money, dateLabel } from '../../lib/format.js';
+import { useI18n } from '../../lib/i18n.jsx';
 import { Card, ErrorNote, Loading, Money, TableWrap, Td } from '../../components/ui.jsx';
 
 /** One bill as a phone card: invoice + amount up top, party under it, payment chips at the foot. */
-function BillCard({ b }) {
+function BillCard({ b, t }) {
   return (
     <div className="rounded-xl border border-line bg-surface p-3.5 shadow-panel">
       <div className="flex items-start justify-between gap-3">
@@ -18,9 +19,9 @@ function BillCard({ b }) {
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2.5 text-[12px] text-ink-soft">
         <span className="num text-ink-faint">#{b.sno}</span>
-        <span className="flex items-center gap-1.5"><span className="text-ink-faint">Collected</span><span className="num"><Money value={b.collected} /></span></span>
+        <span className="flex items-center gap-1.5"><span className="text-ink-faint">{t('Collected')}</span><span className="num"><Money value={b.collected} /></span></span>
         {b.balance > 0.5 && (
-          <span className="flex items-center gap-1.5"><span className="text-ink-faint">Balance</span><span className="num font-medium text-attention"><Money value={b.balance} /></span></span>
+          <span className="flex items-center gap-1.5"><span className="text-ink-faint">{t('Balance')}</span><span className="num font-medium text-attention"><Money value={b.balance} /></span></span>
         )}
       </div>
     </div>
@@ -35,6 +36,7 @@ function BillCard({ b }) {
  */
 export default function CollectionReport() {
   useTitle('Collection report');
+  const { t } = useI18n();
   const { from, to, salesmanId, setSalesman } = useRange();
   const { data, loading, error } = useApi(`/admin/bills?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`);
   const people = useApi('/salesmen');
@@ -82,15 +84,15 @@ export default function CollectionReport() {
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
         <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
         <span className="text-[12.5px] text-ink-faint">
-          <span className="num">{view.count}</span> bills · ₹<span className="num">{money(view.billed)}</span> billed
-          {view.cancelled > 0 ? ` · ${view.cancelled} cancelled excluded` : ''}
+          {view.count === 1 ? t('1 bill') : t('{count} bills', { count: view.count })} · ₹<span className="num">{money(view.billed)}</span> {t('billed')}
+          {view.cancelled > 0 ? ` · ${t('{count} cancelled excluded', { count: view.cancelled })}` : ''}
         </span>
       </div>
 
-      {loading ? <Loading label="Building the register…" /> : error ? <ErrorNote>{error.message}</ErrorNote> : view.count === 0 ? (
+      {loading ? <Loading label={t('Building the register…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : view.count === 0 ? (
         <Card className="p-10 text-center">
-          <p className="text-[14px] font-medium">No bills in this range.</p>
-          <p className="mt-1 text-[13px] text-ink-faint">Widen the date range or pick a salesman to see their register.</p>
+          <p className="text-[14px] font-medium">{t('No bills in this range.')}</p>
+          <p className="mt-1 text-[13px] text-ink-faint">{t('Widen the date range or pick a salesman to see their register.')}</p>
         </Card>
       ) : (
         <>
@@ -99,27 +101,27 @@ export default function CollectionReport() {
           {view.groups.map((g) => (
             <div key={g.date} className="mb-5">
               <p className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-soft">
-                {dateLabel(g.date)} · {g.rows.length} {g.rows.length === 1 ? 'bill' : 'bills'}
+                {t(g.rows.length === 1 ? '{date} · 1 bill' : '{date} · {count} bills', { date: dateLabel(g.date), count: g.rows.length })}
               </p>
               <div className="stagger space-y-2.5">
-                {g.rows.map((b) => <BillCard key={b.id} b={b} />)}
+                {g.rows.map((b) => <BillCard key={b.id} b={b} t={t} />)}
               </div>
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-paper/60 px-3.5 py-2.5 text-[12.5px]">
-                <span className="font-semibold">Day total</span>
+                <span className="font-semibold">{t('Day total')}</span>
                 <span className="num">
                   <Money value={g.amount} />
-                  <span className="text-ink-faint"> · coll </span><Money value={g.collected} />
-                  <span className="text-ink-faint"> · bal </span><span className={g.balance > 0.5 ? 'font-medium text-attention' : ''}><Money value={g.balance} /></span>
+                  <span className="text-ink-faint"> · {t('coll')} </span><Money value={g.collected} />
+                  <span className="text-ink-faint"> · {t('bal')} </span><span className={g.balance > 0.5 ? 'font-medium text-attention' : ''}><Money value={g.balance} /></span>
                 </span>
               </div>
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border-2 border-ink bg-surface px-3.5 py-3">
-            <span className="text-[13.5px] font-semibold">Grand total · {view.count} bills</span>
+            <span className="text-[13.5px] font-semibold">{t(view.count === 1 ? 'Grand total · {count} bill' : 'Grand total · {count} bills', { count: view.count })}</span>
             <span className="num text-[13.5px] font-semibold">
               <Money value={view.billed} />
-              <span className="text-ink-faint"> · coll </span><Money value={view.collected} />
-              <span className="text-ink-faint"> · bal </span><Money value={view.balance} />
+              <span className="text-ink-faint"> · {t('coll')} </span><Money value={view.collected} />
+              <span className="text-ink-faint"> · {t('bal')} </span><Money value={view.balance} />
             </span>
           </div>
         </div>
@@ -127,12 +129,12 @@ export default function CollectionReport() {
         <TableWrap className="hidden max-h-[70vh] overflow-y-auto md:block">
           <thead>
             <tr>
-              <th className="w-14">S.No</th>
-              <th>Invoice</th>
-              <th>Party</th>
-              <th className="text-right">Amount</th>
-              <th className="text-right">Collected</th>
-              <th className="text-right">Balance</th>
+              <th className="w-14">{t('S.No')}</th>
+              <th>{t('Invoice')}</th>
+              <th>{t('Party')}</th>
+              <th className="text-right">{t('Amount')}</th>
+              <th className="text-right">{t('Collected')}</th>
+              <th className="text-right">{t('Balance')}</th>
             </tr>
           </thead>
           <tbody>
@@ -140,7 +142,7 @@ export default function CollectionReport() {
                 <Fragment key={g.date}>
                   <tr className="bg-surface">
                     <td colSpan={6} className="!py-2 text-[12px] font-semibold uppercase tracking-wider text-ink-soft">
-                      {dateLabel(g.date)} · {g.rows.length} {g.rows.length === 1 ? 'bill' : 'bills'}
+                      {t(g.rows.length === 1 ? '{date} · 1 bill' : '{date} · {count} bills', { date: dateLabel(g.date), count: g.rows.length })}
                     </td>
                   </tr>
                   {g.rows.map((b) => (
@@ -159,7 +161,7 @@ export default function CollectionReport() {
                     </tr>
                   ))}
                   <tr className="bg-surface">
-                    <td colSpan={3} className="!py-2 text-right text-[12.5px] font-semibold">Day total</td>
+                    <td colSpan={3} className="!py-2 text-right text-[12.5px] font-semibold">{t('Day total')}</td>
                     <Td align="right" className="num !py-2 font-semibold"><Money value={g.amount} /></Td>
                     <Td align="right" className="num !py-2 font-semibold"><Money value={g.collected} /></Td>
                     <Td align="right" className="num !py-2 font-semibold"><Money value={g.balance} /></Td>
@@ -167,7 +169,7 @@ export default function CollectionReport() {
                 </Fragment>
               ))}
               <tr className="border-t-2 border-ink bg-surface">
-                <td colSpan={3} className="text-right text-[14px] font-semibold">Grand total · {view.count} bills</td>
+                <td colSpan={3} className="text-right text-[14px] font-semibold">{t(view.count === 1 ? 'Grand total · {count} bill' : 'Grand total · {count} bills', { count: view.count })}</td>
                 <Td align="right" className="num text-[14px] font-semibold"><Money value={view.billed} /></Td>
                 <Td align="right" className="num text-[14px] font-semibold"><Money value={view.collected} /></Td>
                 <Td align="right" className="num text-[14px] font-semibold"><Money value={view.balance} /></Td>

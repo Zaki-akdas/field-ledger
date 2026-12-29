@@ -1,7 +1,7 @@
 /**
  * Write operations — now async for PostgreSQL.
  */
-import { billRow, round2, q1, q, qx, tx, withSavepoint, hasCollectionChangeCols } from './db.js';
+import { billRow, round2, q1, q, qx, tx, withSavepoint, hasCollectionChangeCols, hasBillExtraCols, hasAttendanceCols } from './db.js';
 import { todayISO } from './dates.js';
 import { saveDataUrl } from './attachments.js';
 import { deleteFile } from './storage.js';
@@ -45,7 +45,18 @@ export async function createBill({ payload = {}, user }) {
   }
 
   const ownerId = user.role === 'admin' && payload.salesman_id ? Number(payload.salesman_id) : user.id;
+  if (user.role === 'admin') {
+    if (!Number.isInteger(ownerId) || ownerId <= 0) {
+      throw new HttpError(400, 'Select a salesman to assign this bill to.');
+    }
+    const target = await q1("SELECT id FROM users WHERE id = $1 AND role = 'salesman' AND active = 1", [ownerId]);
+    if (!target) {
+      throw new HttpError(400, 'Pick a valid active salesman to assign this bill to.');
+    }
+  }
   const date = payload.bill_date || todayISO();
+  const isExtra = Boolean(payload.is_extra && payload.is_extra !== '0' && payload.is_extra !== 'false');
+  const extraNote = isExtra ? String(payload.extra_note || '').trim().slice(0, 200) || null : null;
   const clientId = payload.client_id ? String(payload.client_id) : null;
 
   if (clientId) {
@@ -66,7 +77,10 @@ export async function createBill({ payload = {}, user }) {
     shopId = r.rows[0].id;
   }
 
-  const source = (payload.attachment || payload.attachment_data) ? 'photo' : 'manual';
+  const hasExtraCols = await hasBillExtraCols();
+  const source = (payload.attachment || payload.attachment_data)
+    ? 'photo'
+    : (isExtra && !hasExtraCols ? 'extra' : 'manual');
   // Online uploads arrive as an already-stored name; offline data URLs are
   // materialised now (Supabase Storage or disk). If the insert fails we remove
   // the file we just created so nothing is orphaned.
@@ -79,12 +93,19 @@ export async function createBill({ payload = {}, user }) {
 
   let r;
   try {
-    r = await qx(
-      `INSERT INTO bills (invoice_no, shop_id, salesman_id, amount, bill_date, source, attachment, client_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (client_id) DO NOTHING RETURNING id`,
-      [invoiceNo, shopId, ownerId, round2(amt), date, source, attachment, clientId],
-    );
+    r = hasExtraCols
+      ? await qx(
+        `INSERT INTO bills (invoice_no, shop_id, salesman_id, amount, bill_date, source, is_extra, extra_note, attachment, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (client_id) DO NOTHING RETURNING id`,
+        [invoiceNo, shopId, ownerId, round2(amt), date, source, isExtra ? 1 : 0, extraNote, attachment, clientId],
+      )
+      : await qx(
+        `INSERT INTO bills (invoice_no, shop_id, salesman_id, amount, bill_date, source, attachment, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (client_id) DO NOTHING RETURNING id`,
+        [invoiceNo, shopId, ownerId, round2(amt), date, source, attachment, clientId],
+      );
   } catch (err) {
     if (storedFile) await deleteFile(storedFile);
     // Unique constraint on invoice_no — a concurrent upload of the same
@@ -140,6 +161,15 @@ export async function createBill({ payload = {}, user }) {
         );
       }
     }
+  }
+
+  // Mark attendance automatically when a salesman uploads/adds a bill today,
+  // or when the office assigns a bill dated today (never backfills old dates).
+  const shouldMarkAttendance = !payload._skip_attendance && (
+    user.role === 'salesman' || date === todayISO()
+  );
+  if (shouldMarkAttendance) {
+    await markAttendance({ salesmanId: ownerId, workDate: todayISO(), kind: 'bill_upload' });
   }
 
   return { bill: await billRow(billId) };
@@ -898,6 +928,143 @@ export async function markBillPending({ payload = {}, user }) {
   }, user);
 
   return { bill: await billRow(bill.id) };
+}
+
+/* -------------------------------------------------------------- attendance --- */
+
+/**
+ * Mark or update a salesman's daily attendance in day_sessions.
+ * kind:
+ *   'punch_in'    — manual Start Day / Punch In button
+ *   'punch_out'   — manual End Day / Punch Out button
+ *   'bill_upload' — automatic when a bill is uploaded/added
+ *
+ * When both punch_in and bill_upload happen on the same day,
+ * attendance_source becomes 'both'. Falls back gracefully on older databases
+ * without the extra columns.
+ */
+export async function markAttendance({ salesmanId, workDate = todayISO(), kind = 'punch_in', note = null, client = null }) {
+  const sid = Number(salesmanId);
+  if (!Number.isInteger(sid) || sid <= 0) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(workDate || '')) ? String(workDate) : todayISO();
+  const cleanNote = note ? String(note).trim().slice(0, 300) : null;
+  const hasCols = await hasAttendanceCols(client);
+  const existing = await q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [sid, date], client);
+
+  if (kind === 'punch_out') {
+    await qx(
+      `INSERT INTO day_sessions (salesman_id, work_date, ended_at, closing_note)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text, $3)
+       ON CONFLICT (salesman_id, work_date)
+       DO UPDATE SET ended_at = (NOW() AT TIME ZONE 'utc')::text,
+                     closing_note = COALESCE(EXCLUDED.closing_note, day_sessions.closing_note)`,
+      [sid, date, cleanNote],
+      client,
+    );
+    return q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [sid, date], client);
+  }
+
+  const prevSource = existing?.attendance_source || null;
+  const nextSource = kind === 'bill_upload'
+    ? (prevSource === 'punch' || prevSource === 'both' ? 'both' : 'bill_upload')
+    : (prevSource === 'bill_upload' || prevSource === 'both' ? 'both' : 'punch');
+
+  if (!hasCols) {
+    if (!existing) {
+      await qx(
+        `INSERT INTO day_sessions (salesman_id, work_date, started_at, opening_note)
+         VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text, $3)
+         ON CONFLICT (salesman_id, work_date) DO NOTHING`,
+        [sid, date, cleanNote],
+        client,
+      );
+    } else if (kind === 'punch_in') {
+      await qx(
+        `UPDATE day_sessions
+         SET started_at = COALESCE(started_at, (NOW() AT TIME ZONE 'utc')::text),
+             opening_note = COALESCE($1, opening_note)
+         WHERE id = $2`,
+        [cleanNote, existing.id],
+        client,
+      );
+    }
+    return q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [sid, date], client);
+  }
+
+  if (kind === 'bill_upload') {
+    await qx(
+      `INSERT INTO day_sessions (salesman_id, work_date, started_at, attendance_source, bill_marked_at)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text, 'bill_upload', (NOW() AT TIME ZONE 'utc')::text)
+       ON CONFLICT (salesman_id, work_date)
+       DO UPDATE SET started_at = COALESCE(day_sessions.started_at, (NOW() AT TIME ZONE 'utc')::text),
+                     bill_marked_at = COALESCE(day_sessions.bill_marked_at, (NOW() AT TIME ZONE 'utc')::text),
+                     attendance_source = CASE
+                       WHEN day_sessions.attendance_source IN ('punch', 'both') THEN 'both'
+                       ELSE 'bill_upload'
+                     END`,
+      [sid, date],
+      client,
+    );
+  } else {
+    await qx(
+      `INSERT INTO day_sessions (salesman_id, work_date, started_at, opening_note, attendance_source, punched_at)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text, $3, $4, (NOW() AT TIME ZONE 'utc')::text)
+       ON CONFLICT (salesman_id, work_date)
+       DO UPDATE SET started_at = COALESCE(day_sessions.started_at, (NOW() AT TIME ZONE 'utc')::text),
+                     punched_at = COALESCE(day_sessions.punched_at, (NOW() AT TIME ZONE 'utc')::text),
+                     opening_note = COALESCE(EXCLUDED.opening_note, day_sessions.opening_note),
+                     attendance_source = CASE
+                       WHEN day_sessions.attendance_source IN ('bill_upload', 'both') THEN 'both'
+                       ELSE 'punch'
+                     END`,
+      [sid, date, cleanNote, nextSource],
+      client,
+    );
+  }
+  return q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [sid, date], client);
+}
+
+/* ----------------------------------------------------------- assign bills --- */
+
+/** Bulk-assign existing bills to a salesman (admin only). Records each reassignment in bill_edits. */
+export async function assignBills({ ids, salesmanId, user }) {
+  if (user.role !== 'admin') throw new HttpError(403, 'Only the office can assign bills.');
+  const sid = Number(salesmanId);
+  if (!Number.isInteger(sid) || sid <= 0) throw new HttpError(400, 'Select a salesman to assign these bills to.');
+  const target = await q1("SELECT id, code, name FROM users WHERE id = $1 AND role = 'salesman' AND active = 1", [sid]);
+  if (!target) throw new HttpError(400, 'Pick a valid active salesman.');
+  const idList = Array.isArray(ids) ? [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+  if (idList.length === 0) throw new HttpError(400, 'Select at least one bill to assign.');
+
+  const assigned = [];
+  const skipped = [];
+  let markToday = false;
+  const today = todayISO();
+
+  await tx(async (client) => {
+    for (const bid of idList) {
+      const bill = await q1(
+        'SELECT b.id, b.invoice_no, b.shop_id, b.salesman_id, b.bill_date, b.cancelled_at, u.name AS salesman_name FROM bills b JOIN users u ON u.id = b.salesman_id WHERE b.id = $1',
+        [bid],
+        client,
+      );
+      if (!bill) { skipped.push({ id: bid, reason: 'Bill not found.' }); continue; }
+      if (bill.cancelled_at) { skipped.push({ id: bid, reason: `${bill.invoice_no} is cancelled.` }); continue; }
+      if (bill.salesman_id === target.id) { skipped.push({ id: bid, reason: `${bill.invoice_no} is already assigned to ${target.name}.` }); continue; }
+      await client.query('UPDATE bills SET salesman_id = $1 WHERE id = $2', [target.id, bill.id]);
+      await client.query(
+        'INSERT INTO bill_edits (bill_id, shop_id, edited_by, field, old_value, new_value) VALUES ($1, $2, $3, $4, $5, $6)',
+        [bill.id, bill.shop_id, user.id, 'salesman_id', bill.salesman_name, target.name],
+      );
+      if (bill.bill_date === today) markToday = true;
+      assigned.push(bill.id);
+    }
+    if (markToday) {
+      await markAttendance({ salesmanId: target.id, workDate: today, kind: 'bill_upload', client });
+    }
+  }, user);
+
+  return { assigned, skipped, salesman: target };
 }
 
 export const SYNC_TYPES = {

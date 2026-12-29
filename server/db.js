@@ -284,6 +284,7 @@ function mapBill(r) {
   const collected = round2(r.collected_amount);
   return {
     ...r,
+    is_extra: Boolean(r.is_extra) || r.source === 'extra',
     expected_amount: expected,
     collected_amount: collected,
     balance: round2(expected - collected),
@@ -358,6 +359,34 @@ export async function hasCollectionChangeCols(client = null) {
      WHERE table_schema = 'public'
        AND table_name = 'collections'
        AND column_name IN ('tendered_amount', 'change_returned', 'change_mode')`,
+    [],
+    client,
+  );
+  return row?.n === 3;
+}
+
+/** True once bills has the extra-bill columns (migrated via schema.sql). */
+export async function hasBillExtraCols(client = null) {
+  const row = await q1(
+    `SELECT COUNT(*)::int AS n
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'bills'
+       AND column_name IN ('is_extra', 'extra_note')`,
+    [],
+    client,
+  );
+  return row?.n === 2;
+}
+
+/** True once day_sessions has the attendance tracking columns (migrated via schema.sql). */
+export async function hasAttendanceCols(client = null) {
+  const row = await q1(
+    `SELECT COUNT(*)::int AS n
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'day_sessions'
+       AND column_name IN ('attendance_source', 'punched_at', 'bill_marked_at')`,
     [],
     client,
   );

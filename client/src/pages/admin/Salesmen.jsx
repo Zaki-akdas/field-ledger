@@ -198,7 +198,9 @@ export default function Salesmen() {
                     ? <span className="text-settled">{t('Ended {t}', { t: r.day_ended })}</span>
                     : r.day_started
                       ? <span className="text-ink-soft">{t('On route since {t}', { t: r.day_started })}</span>
-                      : null;
+                      : r.attendance_source === 'bill_upload'
+                        ? <span className="text-settled">{t('Present · Bill')}</span>
+                        : null;
                 case 'last_activity': return relativeTime(r.last_activity);
                 default: return null;
               }

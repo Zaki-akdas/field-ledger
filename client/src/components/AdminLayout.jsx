@@ -17,6 +17,7 @@ const NAV = [
   { to: '/admin', label: 'Reconciliation', end: true, badge: null },
   { to: '/admin/collection', label: 'Collection report' },
   { to: '/admin/salesmen', label: 'Salesmen' },
+  { to: '/admin/attendance', label: 'Attendance' },
   { to: '/admin/shops', label: 'Shops' },
   { to: '/admin/bills', label: 'Bills' },
   { to: '/admin/pending', label: 'Pending bills' },

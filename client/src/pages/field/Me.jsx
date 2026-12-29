@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApi, useTitle, useDarkMode } from '../../lib/hooks.js';
-import { useAuth, useSync } from '../../lib/context.jsx';
+import { useAuth, useSync, useToast } from '../../lib/context.jsx';
+import { api } from '../../lib/api.js';
 import { todayISO, shiftISO, MODE_LABEL, rupees, dateLabel } from '../../lib/format.js';
 import { originOf, originState } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -73,14 +74,35 @@ export default function Me() {
 
   const rangeLabel = t((RANGES.find((r) => r.value === days) || {}).label).toLowerCase();
   const periodLabel = days === '0' ? dateLabel(today) : `${dateLabel(from)} – ${dateLabel(today)}`;
+  const { push } = useToast();
+  const [punchBusy, setPunchBusy] = useState(false);
   const session = useApi('/session/today');
   const { online, queue } = useSync();
   const { logout } = useAuth();
 
-  const started = Boolean(session.data?.session?.started_at);
-  const ended = Boolean(session.data?.session?.ended_at);
+  const sess = session.data?.session;
+  const started = Boolean(sess?.started_at);
+  const ended = Boolean(sess?.ended_at);
+  const attSource = sess?.attendance_source
+    || (started && (session.data?.baseline?.bill_count || 0) > 0 ? 'both'
+      : started ? 'punch'
+        : (session.data?.baseline?.bill_count || 0) > 0 ? 'bill_upload'
+          : null);
   const closed = (data?.bills?.delivered || 0) + (data?.bills?.cancelled || 0);
   const step = ended ? 5 : started ? (closed > 0 ? 3 : 2) : 1;
+
+  const punch = async (action) => {
+    setPunchBusy(true);
+    try {
+      await api.post('/attendance/punch', { action, work_date: today });
+      push(t(action === 'out' ? 'Punched out for today.' : 'Attendance marked — punched in.'), 'success');
+      session.reload();
+    } catch (err) {
+      push(err.offline ? t('No signal — punch attendance once you’re back online.') : err.message, 'error');
+    } finally {
+      setPunchBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -284,8 +306,39 @@ export default function Me() {
           </div>
 
           <div className="mt-6 space-y-2.5">
+            <Card className="p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Attendance')}</p>
+                  <p className="text-[13.5px] font-semibold">
+                    {attSource
+                      ? t('Present · {source}', {
+                        source: t(attSource === 'both' ? 'Punch + Bills' : attSource === 'bill_upload' ? 'Bill upload' : 'Punch'),
+                      })
+                      : t('Not marked yet')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {!sess?.punched_at && attSource === 'bill_upload' && !ended ? (
+                    <>
+                      <Btn size="sm" variant="primary" disabled={punchBusy} onClick={() => punch('in')}>{t('Punch in')}</Btn>
+                      <Btn size="sm" variant="secondary" disabled={punchBusy} onClick={() => punch('out')}>{t('Punch out')}</Btn>
+                    </>
+                  ) : !started ? (
+                    <Btn size="sm" variant="primary" disabled={punchBusy} onClick={() => punch('in')}>{t('Punch in')}</Btn>
+                  ) : !ended ? (
+                    <Btn size="sm" variant="secondary" disabled={punchBusy} onClick={() => punch('out')}>{t('Punch out')}</Btn>
+                  ) : (
+                    <span className="text-[12px] font-medium text-settled">{t('Completed')}</span>
+                  )}
+                </div>
+              </div>
+            </Card>
             <Link to="/field/end" state={originState('/field/me')}><Btn variant="primary" size="lg" block>{t('End day')}</Btn></Link>
-            <Link to="/field/upload"><Btn size="lg" block>{t('Add bills')}</Btn></Link>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link to="/field/upload"><Btn size="lg" block>{t('Add bills')}</Btn></Link>
+              <Link to="/field/upload?mode=extra"><Btn size="lg" block>{t('Extra bill')}</Btn></Link>
+            </div>
           </div>
 
           <QueuedList />

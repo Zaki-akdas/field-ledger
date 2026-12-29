@@ -45,7 +45,7 @@ const TOTAL_LINE = /^Total\b/m;
 
 const amountOf = (token) => Number(token.replace(/,/g, ''));
 
-export async function parseCoshipPdf(filePath, { salesmanId, billDate, file } = {}) {
+export async function parseCoshipPdf(filePath, { salesmanId, allowSalesmanColumn = false, billDate, isExtra = false, extraNote = null, file } = {}) {
   let raw;
   try {
     raw = await readFile(filePath);
@@ -107,5 +107,5 @@ export async function parseCoshipPdf(filePath, { salesmanId, billDate, file } = 
 
   if (!bills.length) throw NO_BILLS();
 
-  return commitBillRows(bills, { salesmanId, file, skipped });
+  return commitBillRows(bills, { salesmanId, allowSalesmanColumn, isExtra, extraNote, file, skipped });
 }

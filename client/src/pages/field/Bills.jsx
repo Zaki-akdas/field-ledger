@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/context.jsx';
 import { todayISO, money, dateLabel } from '../../lib/format.js';
 import { originState } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
-import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, StatusPill, cx } from '../../components/ui.jsx';
+import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, Pill, StatusPill, cx } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
 
 const ORDER = { partial: 0, pending: 1, delivered: 2, cancelled: 3 };
@@ -19,7 +19,7 @@ function readSavedView(key) {
     const v = JSON.parse(sessionStorage.getItem(key) || 'null');
     if (!v) return null;
     if (v.scope !== 'today' && v.scope !== 'all') return null;
-    if (!['all', 'open', 'delivered', 'cancelled'].includes(v.status)) return null;
+    if (!['all', 'open', 'delivered', 'cancelled', 'extra'].includes(v.status)) return null;
     return v;
   } catch {
     return null;
@@ -60,6 +60,7 @@ export default function Bills({ mode = 'all' }) {
     let rows = data?.bills || [];
     if (collectOnly) rows = rows.filter((b) => b.status === 'pending' || b.status === 'partial');
     if (status === 'open') rows = rows.filter((b) => b.status === 'pending' || b.status === 'partial');
+    else if (status === 'extra') rows = rows.filter((b) => b.is_extra);
     else if (status !== 'all') rows = rows.filter((b) => b.status === status);
     if (q.trim()) {
       const needle = q.toLowerCase();
@@ -77,6 +78,7 @@ export default function Bills({ mode = 'all' }) {
       open: src.filter((b) => b.status === 'pending' || b.status === 'partial').length,
       delivered: src.filter((b) => b.status === 'delivered').length,
       cancelled: src.filter((b) => b.status === 'cancelled').length,
+      extra: src.filter((b) => b.is_extra).length,
     };
   }, [data, collectOnly]);
 
@@ -102,9 +104,14 @@ export default function Bills({ mode = 'all' }) {
       <FieldHeader
         title={collectOnly ? t('To collect') : t("Today's bills")}
         right={(
-          <Link to="/field/upload" className="text-[13px] font-medium text-ink-soft underline underline-offset-4">
-            {t('Add')}
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link to="/field/upload?mode=extra" className="text-[13px] font-medium text-ink underline underline-offset-4">
+              {t('+ Extra')}
+            </Link>
+            <Link to="/field/upload" className="text-[13px] font-medium text-ink-soft underline underline-offset-4">
+              {t('Add')}
+            </Link>
+          </div>
         )}
       />
 
@@ -135,6 +142,7 @@ export default function Bills({ mode = 'all' }) {
           { value: 'open', label: t('Open'), count: counts.open },
           { value: 'delivered', label: t('Delivered'), count: counts.delivered },
           { value: 'cancelled', label: t('Cancelled'), count: counts.cancelled },
+          { value: 'extra', label: t('Extra'), count: counts.extra },
         ]}
       />
 
@@ -214,6 +222,7 @@ export default function Bills({ mode = 'all' }) {
                   <StatusPill status={b.status} label={{
                     pending: t('Pending'), partial: t('Part · ₹{amount}', { amount: money(b.balance) }), delivered: t('Delivered'), cancelled: t('Cancelled'),
                   }[b.status]} />
+                  {b.is_extra && <Pill tone="ink">{t('Extra')}</Pill>}
                   {(b.short_amount || 0) > 0 && (
                     <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">
                       {t('Short/Ret ₹{amount}', { amount: money(b.short_amount) })}

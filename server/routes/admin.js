@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import path from 'node:path';
-import { reconcile, cashRollup, round2, q1, q } from '../db.js';
+import { reconcile, cashRollup, round2, q1, q, hasAttendanceCols } from '../db.js';
+import { assignBills } from '../mutations.js';
 import { requireAuth, requireRole, verifyPassword } from '../auth.js';
 import { todayISO, isoDaysAgo } from '../dates.js';
 import { upload } from '../uploads.js';
@@ -36,11 +37,19 @@ async function salesmanRows({ from, to, salesmanId }) {
   // Per-salesman work is independent — run it in parallel against the shared
   // pool (transaction-mode pooler multiplexes these over few backends).
   return Promise.all(people.map(async (p) => {
-    const [r, session, lastCol] = await Promise.all([
+    const [r, session, lastCol, todayBills] = await Promise.all([
       reconcile({ from, to, salesmanId: p.id }),
-      q1('SELECT started_at, ended_at FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [p.id, todayISO()]),
+      q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [p.id, todayISO()]),
       q1('SELECT MAX(created_at) AS t FROM collections WHERE salesman_id = $1', [p.id]),
+      q1('SELECT COUNT(*)::int AS n FROM bills WHERE salesman_id = $1 AND bill_date = $2', [p.id, todayISO()]),
     ]);
+    const hasTodayBills = (todayBills?.n || 0) > 0;
+    const rawSource = session?.attendance_source || null;
+    const attendanceSource = rawSource
+      || (session?.started_at && hasTodayBills ? 'both'
+        : session?.started_at ? 'punch'
+          : hasTodayBills ? 'bill_upload'
+            : null);
     return {
       ...p,
       bill_count: r.bill_count,
@@ -54,6 +63,8 @@ async function salesmanRows({ from, to, salesmanId }) {
       by_mode: r.by_mode,
       day_started: istHHMM(session?.started_at),
       day_ended: istHHMM(session?.ended_at),
+      attendance_status: attendanceSource ? 'present' : 'absent',
+      attendance_source: attendanceSource,
       last_activity: lastCol?.t || null,
     };
   }));
@@ -274,7 +285,8 @@ router.get('/bills', async (req, res, next) => {
       FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
       WHERE b.bill_date BETWEEN $1 AND $2 ${where}
       ORDER BY b.bill_date DESC, b.id DESC`, params);
-    const filtered = status && status !== 'all' ? rows.filter((b) => b.status === status) : rows;
+    const mapped = rows.map((b) => ({ ...b, is_extra: Boolean(b.is_extra) || b.source === 'extra' }));
+    const filtered = status && status !== 'all' ? mapped.filter((b) => b.status === status) : mapped;
     res.json({ range: { from, to }, bills: filtered });
   } catch (err) { next(err); }
 });
@@ -701,5 +713,114 @@ router.post('/factory-reset', async (req, res, next) => {
     });
 
     res.json({ ok: true, message: 'All data wiped. Admin accounts preserved.' });
+  } catch (err) { next(err); }
+});
+
+/* ------------------------------------------------------------ assign bills --- */
+
+router.post('/bills/assign', async (req, res, next) => {
+  try {
+    const out = await assignBills({
+      ids: req.body?.ids,
+      salesmanId: req.body?.salesman_id,
+      user: req.user,
+    });
+    res.json(out);
+  } catch (err) { next(err); }
+});
+
+/* -------------------------------------------------------------- attendance --- */
+
+router.get('/attendance', async (req, res, next) => {
+  try {
+    const { from, to, salesmanId } = rangeOf(req);
+    const start = new Date(`${from}T00:00:00Z`);
+    const end = new Date(`${to}T00:00:00Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return res.status(400).json({ error: 'Invalid date range.' });
+    }
+    const dates = [];
+    for (let d = new Date(end); d >= start && dates.length < 62; d.setUTCDate(d.getUTCDate() - 1)) {
+      dates.push(d.toISOString().slice(0, 10));
+    }
+    const sWhere = salesmanId ? 'AND id = $1' : '';
+    const sArgs = salesmanId ? [salesmanId] : [];
+    const salesmen = await q(
+      `SELECT id, code, name FROM users WHERE role = 'salesman' AND active = 1 ${sWhere} ORDER BY code`,
+      sArgs,
+    );
+    const rangeStart = dates[dates.length - 1] || from;
+    const rangeEnd = dates[0] || to;
+    const dArgs = salesmanId ? [rangeStart, rangeEnd, salesmanId] : [rangeStart, rangeEnd];
+    const dFilter = salesmanId ? 'AND salesman_id = $3' : '';
+
+    const [sessions, billCounts, hasCols] = await Promise.all([
+      q(`SELECT * FROM day_sessions WHERE work_date BETWEEN $1 AND $2 ${dFilter}`, dArgs),
+      q(
+        `SELECT salesman_id, bill_date, COUNT(*)::int AS bills_count, COALESCE(SUM(amount::numeric), 0)::float8 AS bills_amount
+         FROM bills WHERE bill_date BETWEEN $1 AND $2 ${dFilter}
+         GROUP BY salesman_id, bill_date`,
+        dArgs,
+      ),
+      hasAttendanceCols(),
+    ]);
+
+    const sessMap = new Map(sessions.map((s) => [`${s.salesman_id}:${s.work_date}`, s]));
+    const billMap = new Map(billCounts.map((b) => [`${b.salesman_id}:${b.bill_date}`, b]));
+
+    const rows = [];
+    const summary = { total_slots: 0, present: 0, absent: 0, via_punch: 0, via_bill: 0, via_both: 0 };
+    for (const date of dates) {
+      for (const s of salesmen) {
+        const key = `${s.id}:${date}`;
+        const sess = sessMap.get(key) || null;
+        const bc = billMap.get(key) || null;
+        const billsCount = bc?.bills_count || 0;
+        const billsAmount = round2(bc?.bills_amount || 0);
+        const punchedIn = hasCols ? istHHMM(sess?.punched_at || (sess?.attendance_source === 'punch' || sess?.attendance_source === 'both' ? sess?.started_at : null)) : istHHMM(sess?.started_at);
+        const billMarked = hasCols ? istHHMM(sess?.bill_marked_at) : null;
+        const punchedOut = istHHMM(sess?.ended_at);
+
+        let source = hasCols ? (sess?.attendance_source || null) : null;
+        if (!source) {
+          if (sess?.started_at && billsCount > 0) source = 'both';
+          else if (sess?.started_at) source = 'punch';
+          else if (billsCount > 0) source = 'bill_upload';
+        } else if (source === 'punch' && billsCount > 0) {
+          source = 'both';
+        } else if (source === 'bill_upload' && sess?.punched_at) {
+          source = 'both';
+        }
+
+        const status = source ? 'present' : 'absent';
+        summary.total_slots += 1;
+        if (status === 'present') {
+          summary.present += 1;
+          if (source === 'both') summary.via_both += 1;
+          else if (source === 'bill_upload') summary.via_bill += 1;
+          else summary.via_punch += 1;
+        } else {
+          summary.absent += 1;
+        }
+
+        rows.push({
+          date,
+          salesman_id: s.id,
+          salesman_code: s.code,
+          salesman_name: s.name,
+          status,
+          source,
+          punched_in: punchedIn,
+          punched_out: punchedOut,
+          bill_marked_at: billMarked,
+          bills_count: billsCount,
+          bills_amount: billsAmount,
+          opening_note: sess?.opening_note || null,
+          closing_note: sess?.closing_note || null,
+        });
+      }
+    }
+
+    res.json({ range: { from: rangeStart, to: rangeEnd }, summary, rows });
   } catch (err) { next(err); }
 });

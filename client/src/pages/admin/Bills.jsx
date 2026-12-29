@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
@@ -6,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { money, dateLabel, STATUS_LABEL } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, Chips, DeleteSheet, ErrorNote, Input, Loading, Money, Pill, PurgeSheet, ResponsiveTable, col,
+  Btn, Chips, DeleteSheet, ErrorNote, Input, Loading, Money, Pill, PurgeSheet, ResponsiveTable, Select, col,
 } from '../../components/ui.jsx';
 import BillEditSheet from '../../components/BillEditSheet.jsx';
 
@@ -31,6 +32,7 @@ export default function Bills() {
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState(new Set());
+  const [assignTo, setAssignTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [purging, setPurging] = useState(null);
   const [purgeBusy, setPurgeBusy] = useState(false);
@@ -48,7 +50,8 @@ export default function Bills() {
 
   const bills = useMemo(() => {
     let rows = data?.bills || [];
-    if (status !== 'all') rows = rows.filter((b) => b.status === status);
+    if (status === 'extra') rows = rows.filter((b) => b.is_extra);
+    else if (status !== 'all') rows = rows.filter((b) => b.status === status);
     if (q.trim()) {
       const n = q.toLowerCase();
       rows = rows.filter((b) => b.invoice_no.toLowerCase().includes(n)
@@ -67,6 +70,7 @@ export default function Bills() {
       partial: src.filter((b) => b.status === 'partial').length,
       delivered: src.filter((b) => b.status === 'delivered').length,
       cancelled: src.filter((b) => b.status === 'cancelled').length,
+      extra: src.filter((b) => b.is_extra).length,
     };
   }, [data]);
 
@@ -119,6 +123,32 @@ export default function Bills() {
     }
   };
 
+  /* ---- bulk assign ---- */
+  const handleBulkAssign = async () => {
+    if (!assignTo) { push(t('Select a salesman to assign these bills to.'), 'error'); return; }
+    setBusy(true);
+    try {
+      const r = await api.post('/admin/bills/assign', { ids: [...selected], salesman_id: Number(assignTo) });
+      const n = r.assigned?.length || 0;
+      const skip = r.skipped?.length || 0;
+      push(
+        n
+          ? t(skip ? 'Assigned {n} bill(s) to {name}, skipped {skip}.' : 'Assigned {n} bill(s) to {name}.', {
+            n, name: r.salesman?.name || '', skip,
+          })
+          : t('No bills were reassigned.'),
+        n ? 'success' : 'error',
+      );
+      setSelected(new Set());
+      setAssignTo('');
+      reload();
+    } catch (err) {
+      push(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /* ---- bulk delete ---- */
   const handleBulkDelete = async (reason) => {
     setBusy(true);
@@ -147,6 +177,9 @@ export default function Bills() {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search invoice, shop, salesman')} className="h-11 w-full min-h-[44px] sm:max-w-[280px] sm:flex-1 sm:h-9 sm:min-h-0" aria-label={t('Search bills')} />
         <div className="flex flex-wrap items-center gap-2">
           <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
+          <Link to="/admin/upload?mode=single&extra=1">
+            <Btn size="sm" variant="primary">{t('+ Add / Extra bill')}</Btn>
+          </Link>
           <span className="text-[12.5px] text-ink-faint">
             {bills.length === 1 ? t('1 bill') : t('{count} bills', { count: bills.length })} · ₹<span className="num">{money(total)}</span> {t('billed')}
           </span>
@@ -154,8 +187,15 @@ export default function Bills() {
       </div>
 
       {selected.size > 0 && (
-        <div className="mb-3 flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
-          <span className="font-medium text-red-700 dark:text-red-300">{t('{count} selected', { count: selected.size })}</span>
+        <div className="mb-3 flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          <span className="font-medium text-ink">{t('{count} selected', { count: selected.size })}</span>
+          <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className="h-9 w-auto max-w-[200px] text-[12.5px]" aria-label={t('Assign to salesman')}>
+            <option value="">{t('Assign to…')}</option>
+            {(people.data?.salesmen || []).map((s) => (
+              <option key={s.id} value={s.id}>{s.code} · {s.name}</option>
+            ))}
+          </Select>
+          <Btn size="sm" variant="primary" onClick={handleBulkAssign} disabled={busy || !assignTo}>{t('Assign')}</Btn>
           <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>{t('Delete selected')}</Btn>
           <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('Clear')}</Btn>
         </div>
@@ -171,6 +211,7 @@ export default function Bills() {
           { value: 'partial', label: t('Part collected'), count: counts.partial },
           { value: 'delivered', label: t('Delivered'), count: counts.delivered },
           { value: 'cancelled', label: t('Cancelled'), count: counts.cancelled },
+          { value: 'extra', label: t('Extra'), count: counts.extra },
         ]}
       />
 
@@ -191,7 +232,12 @@ export default function Bills() {
                 <input type="checkbox" checked={allVisible} onChange={toggleAll} className="h-4 w-4 cursor-pointer accent-red-500" aria-label={t('Select all')} />
               </label>
             )),
-            col('Invoice', (b) => b.invoice_no, null, 'top'),
+            col('Invoice', (b) => (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <span className="num">{b.invoice_no}</span>
+                {b.is_extra && <Pill tone="ink">{t('Extra')}</Pill>}
+              </span>
+            ), null, 'top'),
             col('Status', (b) => <Pill tone={TONE[b.status]}>{t(STATUS_LABEL[b.status])}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Balance', (b) => <Money value={b.cancelled_at ? 0 : Math.max(0, b.amount - b.short_amount - b.collected_amount)} />, 'right', 'grid'),

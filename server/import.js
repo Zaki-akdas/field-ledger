@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { q, round2, billRow } from './db.js';
 import { createBill } from './mutations.js';
+import { todayISO } from './dates.js';
 
 /**
  * Priority-ordered header matchers. Specific labels are checked before loose
@@ -352,9 +353,9 @@ export async function extractWorkbookBills(filePath, { billDate, useFileDate = t
   return { bills, skipped };
 }
 
-export async function parseBillWorkbook(filePath, { salesmanId, allowSalesmanColumn = false, billDate, useFileDate = true, file } = {}) {
+export async function parseBillWorkbook(filePath, { salesmanId, allowSalesmanColumn = false, billDate, useFileDate = true, isExtra = false, extraNote = null, file } = {}) {
   const { bills, skipped } = await extractWorkbookBills(filePath, { billDate, useFileDate });
-  return commitBillRows(bills, { salesmanId, allowSalesmanColumn, file, skipped });
+  return commitBillRows(bills, { salesmanId, allowSalesmanColumn, isExtra, extraNote, file, skipped });
 }
 
 const normText = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -365,7 +366,7 @@ const normText = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' '
  * how many were newly created, which rows were skipped and why, the created
  * bill rows, per-salesman breakdown, item count, and the summed amount.
  */
-export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = false, file, skipped = [] } = {}) {
+export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = false, isExtra = false, extraNote = null, file, skipped = [] } = {}) {
   const allUsers = allowSalesmanColumn
     ? await q('SELECT id, code, name, role FROM users WHERE active = 1')
     : (salesmanId ? await q('SELECT id, code, name, role FROM users WHERE id = $1 AND active = 1', [salesmanId]) : []);
@@ -405,6 +406,7 @@ export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = f
     }
 
     try {
+      const today = todayISO();
       const out = await createBill({
         payload: {
           invoice_no: b.invoiceNo,
@@ -414,7 +416,11 @@ export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = f
           amount: b.amount,
           bill_date: b.date,
           salesman_id: targetUser.id,
+          is_extra: isExtra,
+          extra_note: extraNote,
           items: b.items || [],
+          // Historical admin uploads shouldn't mark a salesman present today.
+          _skip_attendance: allowSalesmanColumn && b.date !== today,
         },
         user: targetUser,
       });

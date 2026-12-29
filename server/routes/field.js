@@ -8,7 +8,7 @@ import { upload, photoUpload } from '../uploads.js';
 import { saveFile, signedUploadUrl } from '../storage.js';
 import { parseBillWorkbook } from '../import.js';
 import { parseCoshipPdf } from '../pdfImport.js';
-import { createBill, recordCollection, cancelBill, uncancelBill, addShortItems, editBill, markBillPending, HttpError } from '../mutations.js';
+import { createBill, recordCollection, cancelBill, uncancelBill, addShortItems, editBill, markBillPending, markAttendance, HttpError } from '../mutations.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -84,6 +84,8 @@ router.post('/bills/upload', upload.single('file'), handle(async (req, res) => {
     allowSalesmanColumn: isAdmin,
     billDate: req.query.bill_date || req.body.bill_date || todayISO(),
     useFileDate: (req.query.use_file_date ?? req.body.use_file_date) !== '0',
+    isExtra: req.query.is_extra === '1' || req.body.is_extra === '1' || req.body.is_extra === 'true',
+    extraNote: req.body.extra_note || null,
     file: req.file.filename,
   };
   try {
@@ -180,26 +182,46 @@ router.get('/session/today', handle(async (req, res) => {
 
 router.post('/session/start', handle(async (req, res) => {
   const date = req.body?.work_date || todayISO();
-  const existing = await q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [req.user.id, date]);
-  if (existing) return res.json({ session: existing });
-  const r = await qx(
-    "INSERT INTO day_sessions (salesman_id, work_date, started_at) VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text) RETURNING id",
-    [req.user.id, date],
-  );
-  const session = await q1('SELECT * FROM day_sessions WHERE id = $1', [r.rows[0].id]);
+  const session = await markAttendance({
+    salesmanId: req.user.id,
+    workDate: date,
+    kind: 'punch_in',
+    note: req.body?.note || null,
+  });
   res.status(201).json({ session });
+}));
+
+router.post('/attendance/punch', handle(async (req, res) => {
+  const action = req.body?.action === 'out' ? 'punch_out' : 'punch_in';
+  const date = req.body?.work_date || todayISO();
+  const session = await markAttendance({
+    salesmanId: req.user.id,
+    workDate: date,
+    kind: action,
+    note: req.body?.note || null,
+  });
+  res.status(201).json({ session, action: action === 'punch_out' ? 'out' : 'in' });
+}));
+
+router.get('/attendance/me', handle(async (req, res) => {
+  const today = todayISO();
+  const from = req.query.from || today;
+  const to = req.query.to || today;
+  const sessions = await q(
+    'SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date BETWEEN $2 AND $3 ORDER BY work_date DESC',
+    [req.user.id, from, to],
+  );
+  res.json({ sessions });
 }));
 
 router.post('/session/end', handle(async (req, res) => {
   const date = req.body?.work_date || todayISO();
-  await qx(
-    `INSERT INTO day_sessions (salesman_id, work_date, ended_at, closing_note)
-     VALUES ($1, $2, (NOW() AT TIME ZONE 'utc')::text, $3)
-     ON CONFLICT (salesman_id, work_date)
-     DO UPDATE SET ended_at = (NOW() AT TIME ZONE 'utc')::text, closing_note = EXCLUDED.closing_note`,
-    [req.user.id, date, req.body?.note || null],
-  );
-  const session = await q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [req.user.id, date]);
+  const session = await markAttendance({
+    salesmanId: req.user.id,
+    workDate: date,
+    kind: 'punch_out',
+    note: req.body?.note || null,
+  });
 
   // Auto-email the day's collection report (PDF + Excel) to the office.
   // Runs only when SMTP is configured; failures never break the day end.

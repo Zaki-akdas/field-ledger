@@ -21,6 +21,7 @@ import EndDay from './pages/field/EndDay.jsx';
 import Reconciliation from './pages/admin/Reconciliation.jsx';
 import BankRecon from './pages/admin/BankRecon.jsx';
 import Salesmen from './pages/admin/Salesmen.jsx';
+import Attendance from './pages/admin/Attendance.jsx';
 import SalesmanDetail from './pages/admin/SalesmanDetail.jsx';
 import CollectionReport from './pages/admin/CollectionReport.jsx';
 import AdminBills from './pages/admin/Bills.jsx';
@@ -120,6 +121,7 @@ export default function App() {
               <Route index element={<Reconciliation />} />
               <Route path="collection" element={<CollectionReport />} />
               <Route path="salesmen" element={<Salesmen />} />
+              <Route path="attendance" element={<Attendance />} />
               <Route path="salesmen/:id" element={<SalesmanDetail />} />
               <Route path="shops" element={<Shops />} />
               <Route path="bills" element={<AdminBills />} />

@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS bills (
   amount NUMERIC(12,2) NOT NULL,
   bill_date TEXT NOT NULL,
   source TEXT NOT NULL DEFAULT 'manual',
+  is_extra INTEGER NOT NULL DEFAULT 0,
+  extra_note TEXT,
   attachment TEXT,
   client_id TEXT UNIQUE,
   cancelled_at TEXT,
@@ -66,6 +68,8 @@ CREATE TABLE IF NOT EXISTS bills (
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS pending_reason TEXT;
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS follow_up_date TEXT;
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS pending_noted_at TEXT;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS is_extra INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS extra_note TEXT;
 
 CREATE TABLE IF NOT EXISTS bill_items (
   id SERIAL PRIMARY KEY,
@@ -234,8 +238,15 @@ CREATE TABLE IF NOT EXISTS day_sessions (
   ended_at TEXT,
   opening_note TEXT,
   closing_note TEXT,
+  attendance_source TEXT,
+  punched_at TEXT,
+  bill_marked_at TEXT,
   UNIQUE (salesman_id, work_date)
 );
+
+ALTER TABLE day_sessions ADD COLUMN IF NOT EXISTS attendance_source TEXT;
+ALTER TABLE day_sessions ADD COLUMN IF NOT EXISTS punched_at TEXT;
+ALTER TABLE day_sessions ADD COLUMN IF NOT EXISTS bill_marked_at TEXT;
 
 -- Error reports: client-side crashes (ErrorBoundary, window.onerror) and
 -- server-side faults (uncaughtException, unhandledRejection, 500s) land here

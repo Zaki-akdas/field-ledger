@@ -11,6 +11,20 @@ import {
 import StepRail from '../../components/StepRail.jsx';
 import { QueuedList } from '../../components/FieldLayout.jsx';
 
+const istTimeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+function istHHMM(ts) {
+  if (!ts) return '';
+  const iso = String(ts).trim().replace(' ', 'T');
+  const d = new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(d.getTime()) ? String(ts).slice(11, 16) : istTimeFmt.format(d);
+}
+
+const ATTENDANCE_SOURCE_LABEL = {
+  both: 'Punched + Bills',
+  punch: 'Punched in',
+  bill_upload: 'Marked by bill upload',
+};
+
 const STEPS = [
   { label: 'Start day', to: '/field/start' },
   { label: 'Visit shop', to: '/field/bills' },
@@ -37,7 +51,29 @@ export default function StartDay() {
   const baseline = sessionData?.baseline;
   const started = Boolean(session?.started_at);
   const ended = Boolean(session?.ended_at);
+  const hasTodayBills = Boolean(baseline && baseline.bill_count > 0);
+  const attendanceSource = session?.attendance_source
+    || (started && hasTodayBills ? 'both'
+      : started ? 'punch'
+        : hasTodayBills ? 'bill_upload'
+          : null);
+  const presentToday = Boolean(attendanceSource);
   const step = ended ? 5 : started ? (dash && (dash.bills.delivered + dash.bills.cancelled) > 0 ? 3 : 2) : 1;
+
+  const punch = async (action = 'in') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post('/attendance/punch', { action, work_date: today });
+      push(t(action === 'out' ? 'Punched out for today.' : 'Attendance marked — punched in.'), 'success');
+      reload();
+    } catch (err) {
+      if (err.offline) push(t('No signal — punch attendance once you’re back online.'), 'error');
+      else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const start = async () => {
     setBusy(true);
@@ -107,12 +143,52 @@ export default function StartDay() {
         )}
       </Card>
 
+      <Card className="mt-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Attendance')}</p>
+            <p className="mt-0.5 text-[14px] font-semibold">
+              {presentToday ? t('Present today') : t('Not marked yet')}
+            </p>
+            <p className="num mt-0.5 text-[12px] text-ink-soft">
+              {presentToday
+                ? [
+                  t(ATTENDANCE_SOURCE_LABEL[attendanceSource] || 'Present'),
+                  session?.started_at ? istHHMM(session.punched_at || session.started_at) : null,
+                  ended ? t('Out {t}', { t: istHHMM(session.ended_at) }) : null,
+                ].filter(Boolean).join(' · ')
+                : t('Punch in now, or upload a bill to mark attendance automatically.')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {!session?.punched_at && attendanceSource === 'bill_upload' && !ended ? (
+              <>
+                <Btn size="sm" variant="primary" disabled={busy} onClick={() => punch('in')}>{t('Punch in')}</Btn>
+                <Btn size="sm" variant="secondary" disabled={busy} onClick={() => punch('out')}>{t('Punch out')}</Btn>
+              </>
+            ) : !started ? (
+              <Btn size="sm" variant="primary" disabled={busy} onClick={() => punch('in')}>
+                {t('Punch in')}
+              </Btn>
+            ) : !ended ? (
+              <Btn size="sm" variant="secondary" disabled={busy} onClick={() => punch('out')}>
+                {t('Punch out')}
+              </Btn>
+            ) : (
+              <span className="rounded-full border border-settled/30 bg-settled-tint px-2.5 py-1 text-[11.5px] font-medium text-settled-deep">
+                {t('Completed')}
+              </span>
+            )}
+          </div>
+        </div>
+      </Card>
+
       {started && (
-        <Card className="mt-4 p-4">
+        <Card className="mt-3 p-4">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[13.5px] font-medium">{t('Day started')}</p>
-              <p className="num text-[12.5px] text-ink-faint">{String(session.started_at).slice(11, 16)}</p>
+              <p className="num text-[12.5px] text-ink-faint">{istHHMM(session.started_at)}</p>
             </div>
             <span className="rounded-full border border-settled/30 bg-settled-tint px-2.5 py-1 text-[11.5px] font-medium text-settled-deep">
               {t('On the route')}
@@ -165,9 +241,9 @@ export default function StartDay() {
           <p className="text-[13.5px] font-medium">{t('Add bills')}</p>
           <p className="text-[12px] text-ink-faint">{t('Sheet, PDF or one at a time')}</p>
         </Link>
-        <Link to="/field/me" className="panel p-3.5 hover:border-line-strong">
-          <p className="text-[13.5px] font-medium">{t('My numbers')}</p>
-          <p className="text-[12px] text-ink-faint">{t('Delivered, short, pending')}</p>
+        <Link to="/field/upload?mode=extra" className="panel p-3.5 hover:border-line-strong">
+          <p className="text-[13.5px] font-medium">{t('Add extra bill')}</p>
+          <p className="text-[12px] text-ink-faint">{t('Spot order or add-on bill')}</p>
         </Link>
       </div>
 

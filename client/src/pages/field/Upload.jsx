@@ -1,23 +1,29 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTitle, downloadTemplate, fileToCompressedDataUrl, newId } from '../../lib/hooks.js';
 import { useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { todayISO, money, dateLabel } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, Card, ErrorNote, Field, Input, SectionTitle, Segmented, Select, Spinner,
+  Btn, Card, ErrorNote, Field, Input, SectionTitle, Segmented, Select, Spinner, cx,
 } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
+
+const EXTRA_REASONS = ['Spot order', 'Add-on delivery', 'Second visit', 'Cash sale', 'Replacement'];
 
 export default function Upload() {
   useTitle('Add bills');
   const { t } = useI18n();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { push } = useToast();
   const { online, save } = useSync();
   const fileRef = useRef(null);
-  const [mode, setMode] = useState('batch');
+  const initialMode = params.get('mode');
+  const [mode, setMode] = useState(
+    initialMode === 'extra' || initialMode === 'single' ? initialMode : 'batch',
+  );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -25,8 +31,10 @@ export default function Upload() {
   const [useFileDate, setUseFileDate] = useState(true);
 
   const [single, setSingle] = useState({
-    invoice_no: '', shop_name: '', area: '', amount: '', bill_date: todayISO(), file: null,
+    invoice_no: '', shop_name: '', area: '', phone: '', amount: '', bill_date: todayISO(), extra_note: '', file: null,
   });
+
+  const isExtraMode = mode === 'extra';
 
   const runUpload = async (file) => {
     if (!file) return;
@@ -38,7 +46,7 @@ export default function Upload() {
       fd.append('file', file);
       const data = await api.upload(`/bills/upload?bill_date=${single.bill_date}&use_file_date=${useFileDate ? '1' : '0'}`, fd);
       setResult(data);
-      push(t(data.created === 1 ? '1 bill added — ₹{amount} on the route.' : '{count} bills added — ₹{amount} on the route.', { count: data.created, amount: money(data.total_amount) }), 'success');
+      push(t(data.created === 1 ? '1 bill added — ₹{amount} on the route. Attendance marked.' : '{count} bills added — ₹{amount} on the route. Attendance marked.', { count: data.created, amount: money(data.total_amount) }), 'success');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -70,17 +78,20 @@ export default function Upload() {
           invoice_no: single.invoice_no.trim(),
           shop_name: single.shop_name.trim(),
           area: single.area.trim(),
+          phone: single.phone.trim(),
           amount: Number(single.amount),
           bill_date: single.bill_date,
+          is_extra: isExtraMode,
+          extra_note: isExtraMode ? single.extra_note.trim() : '',
           client_id: newId(),
           ...extra,
         },
-        label: `Bill · ${single.invoice_no.trim()} · ₹${money(Number(single.amount))}`,
+        label: `${isExtraMode ? 'Extra bill' : 'Bill'} · ${single.invoice_no.trim()} · ₹${money(Number(single.amount))}`,
       });
       push(res.queued
         ? t('No signal — bill saved on this phone. It will sync on its own.')
-        : t('Bill {invoice} added.', { invoice: single.invoice_no.trim() }), 'success');
-      setSingle({ invoice_no: '', shop_name: '', area: '', amount: '', bill_date: single.bill_date, file: null });
+        : t(isExtraMode ? 'Extra bill {invoice} added. Attendance marked.' : 'Bill {invoice} added. Attendance marked.', { invoice: single.invoice_no.trim() }), 'success');
+      setSingle({ invoice_no: '', shop_name: '', area: '', phone: '', amount: '', bill_date: single.bill_date, extra_note: '', file: null });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -96,7 +107,11 @@ export default function Upload() {
         className="mb-4"
         value={mode}
         onChange={setMode}
-        options={[{ value: 'batch', label: t('Batch upload') }, { value: 'single', label: t('One bill') }]}
+        options={[
+          { value: 'batch', label: t('Batch upload') },
+          { value: 'single', label: t('One bill') },
+          { value: 'extra', label: t('Extra bill') },
+        ]}
       />
 
       {mode === 'batch' ? (
@@ -202,15 +217,48 @@ export default function Upload() {
         </>
       ) : (
         <Card className="p-4 space-y-3">
+          {isExtraMode && (
+            <div className="rounded-lg border border-line bg-paper p-3 space-y-2">
+              <p className="text-[12.5px] font-semibold text-ink">{t('Extra bill')}</p>
+              <p className="text-[12px] text-ink-faint">{t('Add a spot order or extra bill not on the dispatch sheet. Your attendance is marked automatically.')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EXTRA_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setSingle((s) => ({ ...s, extra_note: r }))}
+                    className={cx(
+                      'h-8 rounded-full border px-3 text-[12px] font-medium transition-colors',
+                      single.extra_note === r ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
+                    )}
+                  >
+                    {t(r)}
+                  </button>
+                ))}
+              </div>
+              <Field label={t('Extra bill note (optional)')}>
+                <Input
+                  value={single.extra_note}
+                  onChange={(e) => setSingle({ ...single, extra_note: e.target.value })}
+                  placeholder={t('e.g. Spot order added after dispatch')}
+                />
+              </Field>
+            </div>
+          )}
           <Field label={t('Invoice number')}>
             <Input mono value={single.invoice_no} onChange={(e) => setSingle({ ...single, invoice_no: e.target.value })} placeholder="INV/2026/00353" />
           </Field>
           <Field label={t('Customer / shop name')}>
             <Input value={single.shop_name} onChange={(e) => setSingle({ ...single, shop_name: e.target.value })} placeholder="Sharma General Store" />
           </Field>
-          <Field label={t('Area (optional)')}>
-            <Input value={single.area} onChange={(e) => setSingle({ ...single, area: e.target.value })} placeholder="Vijay Nagar" />
-          </Field>
+          <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+            <Field label={t('Area (optional)')}>
+              <Input value={single.area} onChange={(e) => setSingle({ ...single, area: e.target.value })} placeholder="Vijay Nagar" />
+            </Field>
+            <Field label={t('Phone (optional)')}>
+              <Input mono inputMode="tel" value={single.phone} onChange={(e) => setSingle({ ...single, phone: e.target.value })} placeholder="9876543210" />
+            </Field>
+          </div>
           <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
             <Field label={t('Amount')}>
               <Input mono inputMode="decimal" value={single.amount} onChange={(e) => setSingle({ ...single, amount: e.target.value })} placeholder="0" />
@@ -228,7 +276,7 @@ export default function Upload() {
             />
           </Field>
           <Btn variant="primary" size="lg" block disabled={busy} onClick={submitSingle}>
-            {busy ? t('Saving…') : t('Add bill')}
+            {busy ? t('Saving…') : isExtraMode ? t('Add extra bill') : t('Add bill')}
           </Btn>
         </Card>
       )}

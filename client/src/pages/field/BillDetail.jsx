@@ -107,7 +107,11 @@ export default function BillDetail() {
             pending: t('Pending'), partial: t('Part collected'), delivered: t('Delivered'), cancelled: t('Cancelled'),
           }[bill.status]} />
           <Pill tone="neutral">{dateLabel(bill.bill_date)}</Pill>
+          {bill.is_extra && <Pill tone="ink">{t('Extra bill')}</Pill>}
         </div>
+        {bill.is_extra && bill.extra_note && (
+          <p className="mt-2 text-[12.5px] text-ink-soft">{bill.extra_note}</p>
+        )}
       </Card>
 
       {(data.edits?.length || 0) > 0 && (

@@ -4,7 +4,7 @@ import { adminBackLabel, adminOriginOf } from '../../lib/adminBack.js';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useRange } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
-import { api } from '../../lib/api.js';
+import { api, downloadExport } from '../../lib/api.js';
 import { money, dateLabel, MODE_LABEL, STATUS_LABEL } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
@@ -26,7 +26,20 @@ export default function SalesmanDetail() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null); // bill pending reason-prompted delete
+  const [exporting, setExporting] = useState(null);
   const { push } = useToast();
+
+  const runSettleExport = async (format) => {
+    setExporting(format);
+    try {
+      const name = await downloadExport('settlement', { from, to, salesmanId: id }, format);
+      push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
+    } catch (err) {
+      push(err.message, 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
   const location = useLocation();
   const backTo = adminOriginOf(location);
   const goBack = () => {
@@ -60,9 +73,17 @@ export default function SalesmanDetail() {
           <h2 className="text-[22px] font-semibold leading-tight tracking-tight sm:text-[24px]">{s.name}</h2>
           <p className="text-[13px] text-ink-soft">{s.phone}</p>
         </div>
-        <button type="button" onClick={goBack} className="text-[13px] font-medium text-ink underline underline-offset-4">
-          ← {t(adminBackLabel(backTo) || 'All salesmen')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn size="sm" variant="secondary" disabled={Boolean(exporting)} onClick={() => runSettleExport('xlsx')}>
+            {t('Settle-up Excel')}
+          </Btn>
+          <Btn size="sm" variant="secondary" disabled={Boolean(exporting)} onClick={() => runSettleExport('pdf')}>
+            {t('Settle-up PDF')}
+          </Btn>
+          <button type="button" onClick={goBack} className="ml-1 text-[13px] font-medium text-ink underline underline-offset-4">
+            ← {t(adminBackLabel(backTo) || 'All salesmen')}
+          </button>
+        </div>
       </div>
 
       <Card className="grid grid-cols-1 gap-0 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x divide-line">

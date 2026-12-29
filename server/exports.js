@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
-import { q, reconcile, cashRollup, round2 } from './db.js';
+import { q, q1, reconcile, cashRollup, round2, hasCollectionChangeCols, hasAttendanceCols } from './db.js';
 import { todayISO, isoDaysAgo } from './dates.js';
 import { listAudit } from './audit.js';
 
@@ -46,6 +46,151 @@ function styleHeader(sheet) {
 
 function autosize(sheet, widths) {
   widths.forEach((w, i) => { sheet.getColumn(i + 1).width = w; });
+}
+
+const istTimeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+function istHHMM(utcTs) {
+  if (!utcTs) return null;
+  const iso = String(utcTs).trim().replace(' ', 'T');
+  const d = new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(d.getTime()) ? String(utcTs).slice(11, 16) : istTimeFmt.format(d);
+}
+
+/**
+ * Complete market-closing settle-up dataset shared by Excel, PDF, and UI checks.
+ * Scoped to [from, to] and optional salesmanId.
+ */
+export async function settlementData({ from, to, salesmanId }) {
+  const params = salesmanId ? [from, to, salesmanId] : [from, to];
+  const bWhere = salesmanId ? 'AND b.salesman_id = $3' : '';
+  const cWhere = salesmanId ? 'AND co.salesman_id = $3' : '';
+  const sWhere = salesmanId ? 'AND si.salesman_id = $3' : '';
+  const xWhere = salesmanId ? 'AND c.salesman_id = $3' : '';
+  const hasChange = await hasCollectionChangeCols();
+  const hasAtt = await hasAttendanceCols();
+
+  const [rec, cash, bills, collections, shortages, cancellations, salesman, sessions] = await Promise.all([
+    reconcile({ from, to, salesmanId }),
+    cashRollup({ from, to, salesmanId }),
+    q(`
+      SELECT b.*, s.name AS shop_name, s.area AS shop_area,
+             u.name AS salesman_name, u.code AS salesman_code,
+             COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
+             COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount
+      FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
+      WHERE b.bill_date BETWEEN $1 AND $2 ${bWhere}
+      ORDER BY b.bill_date ASC, b.invoice_no ASC`, params),
+    q(`
+      SELECT co.bill_id, co.mode, co.amount::float8 AS amount, co.ref_no, co.collection_date,
+             ${hasChange ? 'COALESCE(co.change_returned, 0)::float8' : '0::float8'} AS change_returned,
+             ${hasChange ? 'co.change_mode' : 'NULL::text'} AS change_mode
+      FROM collections co
+      JOIN bills b ON b.id = co.bill_id
+      WHERE b.bill_date BETWEEN $1 AND $2 ${cWhere}
+      ORDER BY co.id ASC`, params),
+    q(`
+      SELECT si.short_date, COALESCE(si.kind, 'shortage') AS kind, si.product, si.qty, si.rate,
+             si.amount::float8 AS amount, si.reason, b.invoice_no, s.name AS shop_name
+      FROM short_items si JOIN bills b ON b.id = si.bill_id JOIN shops s ON s.id = b.shop_id
+      WHERE si.short_date BETWEEN $1 AND $2 ${sWhere}
+      ORDER BY si.short_date ASC, b.invoice_no ASC`, params),
+    q(`
+      SELECT c.cancel_date, c.invoice_no, c.amount::float8 AS amount, c.reason, s.name AS shop_name
+      FROM cancellations c JOIN bills b ON b.id = c.bill_id JOIN shops s ON s.id = b.shop_id
+      WHERE c.cancel_date BETWEEN $1 AND $2 ${xWhere}
+      ORDER BY c.cancel_date ASC, c.invoice_no ASC`, params),
+    salesmanId ? q1('SELECT id, code, name, phone FROM users WHERE id = $1', [salesmanId]) : null,
+    salesmanId
+      ? q(`SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date BETWEEN $2 AND $3 ORDER BY work_date DESC`, [salesmanId, from, to])
+      : Promise.resolve([]),
+  ]);
+
+  const byBill = new Map();
+  let changeReturnedCash = 0;
+  let changeReturnedOnline = 0;
+  for (const c of collections) {
+    const cur = byBill.get(c.bill_id) || { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0, change_returned: 0 };
+    if (c.mode in cur) cur[c.mode] = round2(cur[c.mode] + c.amount);
+    if (c.change_returned > 0) {
+      cur.change_returned = round2(cur.change_returned + c.change_returned);
+      if (c.change_mode === 'online') changeReturnedOnline = round2(changeReturnedOnline + c.change_returned);
+      else changeReturnedCash = round2(changeReturnedCash + c.change_returned);
+    }
+    byBill.set(c.bill_id, cur);
+  }
+
+  let extraCount = 0;
+  let extraAmount = 0;
+  let deliveredCount = 0;
+  let partialCount = 0;
+  let pendingCount = 0;
+  let cancelledCount = 0;
+
+  const billLines = bills.map((b, i) => {
+    const isExtra = Boolean(b.is_extra) || b.source === 'extra';
+    const expected = b.cancelled_at ? 0 : round2(Number(b.amount) - Number(b.short_amount));
+    const collected = round2(Number(b.collected_amount) || 0);
+    const balance = b.cancelled_at ? 0 : Math.max(0, round2(expected - collected));
+    const status = b.cancelled_at ? 'Cancelled' : collected >= expected - 0.5 ? 'Delivered' : collected <= 0 ? 'Pending' : 'Part collected';
+    if (isExtra && !b.cancelled_at) { extraCount += 1; extraAmount = round2(extraAmount + Number(b.amount)); }
+    if (status === 'Delivered') deliveredCount += 1;
+    else if (status === 'Part collected') partialCount += 1;
+    else if (status === 'Pending') pendingCount += 1;
+    else cancelledCount += 1;
+    const modes = byBill.get(b.id) || { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0, change_returned: 0 };
+    return {
+      sno: i + 1,
+      invoice_no: b.invoice_no,
+      bill_date: b.bill_date,
+      shop_name: b.shop_name,
+      shop_area: b.shop_area || '',
+      salesman: `${b.salesman_code} · ${b.salesman_name}`,
+      type: isExtra ? 'Extra' : 'Regular',
+      amount: round2(Number(b.amount)),
+      short_amount: round2(Number(b.short_amount) || 0),
+      expected,
+      ...modes,
+      collected,
+      balance,
+      status,
+    };
+  });
+
+  const latestSess = sessions[0] || null;
+  const market = latestSess ? {
+    work_date: latestSess.work_date,
+    started_at: istHHMM(latestSess.started_at),
+    punched_in: istHHMM(hasAtt ? latestSess.punched_at : latestSess.started_at),
+    ended_at: istHHMM(latestSess.ended_at),
+    attendance_source: (hasAtt ? latestSess.attendance_source : null)
+      || (latestSess.started_at && bills.length > 0 ? 'both' : latestSess.started_at ? 'punch' : bills.length > 0 ? 'bill_upload' : null),
+    closing_note: latestSess.closing_note || null,
+  } : null;
+
+  return {
+    range: { from, to },
+    salesman,
+    market,
+    rec,
+    cash,
+    change: {
+      cash: changeReturnedCash,
+      online: changeReturnedOnline,
+      total: round2(changeReturnedCash + changeReturnedOnline),
+    },
+    counts: {
+      total: bills.length,
+      extra: extraCount,
+      extra_amount: extraAmount,
+      delivered: deliveredCount,
+      partial: partialCount,
+      pending: pendingCount,
+      cancelled: cancelledCount,
+    },
+    billLines,
+    shortages,
+    cancellations,
+  };
 }
 
 /** Billed / collected / balance totals for the collection report — the same
@@ -193,18 +338,121 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
   }
 
   if (report === 'reconciliation' || report === 'cash-rollup') {
-    const { rows, total } = await cashRollup({ from, to, salesmanId });
+    const { rows, total, gross_total: grossTotal, change_returned: changeRet } = await cashRollup({ from, to, salesmanId });
     const sheet = wb.addWorksheet('Cash Denominations');
     sheet.addRow(['Denomination', 'Count', 'Amount']);
     for (const r of rows) sheet.addRow([r.denom, r.count, r.amount]);
-    sheet.addRow(['Total', rows.reduce((a, r) => a + r.count, 0), total]);
+    sheet.addRow(['Notes counted', rows.reduce((a, r) => a + r.count, 0), grossTotal ?? total]);
+    if ((changeRet || 0) > 0) {
+      sheet.addRow(['Less: Cash change returned', '', -changeRet]);
+    }
+    sheet.addRow(['Net cash in hand', '', total]);
     sheet.getRow(sheet.rowCount).font = { bold: true };
     styleHeader(sheet);
     moneyCells(sheet, [3]);
-    autosize(sheet, [16, 12, 18]);
+    autosize(sheet, [26, 12, 18]);
     sheet.addRow([]);
     sheet.addRow([`Cash collected between ${from} and ${to}`]);
     sheet.addRow(['Bundles for bank deposit']);
+  }
+
+  /* Market-closing settle-up workbook: summary calculation sheet + cash
+     denominations + bill-wise breakdown by mode + shortages/returns & cancellations. */
+  if (report === 'settlement') {
+    const s = await settlementData({ from, to, salesmanId });
+    const who = s.salesman ? `${s.salesman.code} · ${s.salesman.name}` : 'All salesmen';
+    const attLabel = { both: 'Punch + Bills', punch: 'Punch', bill_upload: 'Bill upload' };
+
+    const sum = wb.addWorksheet('Settle-Up Summary');
+    sum.addRow(['Field Ledger — Market Closing Settle-Up Report']);
+    sum.getCell('A1').font = { size: 14, bold: true };
+    sum.addRow(['Salesman', who]);
+    sum.addRow(['Period', from === to ? from : `${from} to ${to}`]);
+    if (s.market) {
+      sum.addRow(['Market / Punch in (IST)', s.market.punched_in || s.market.started_at || '—']);
+      sum.addRow(['Market Closed / Punch out (IST)', s.market.ended_at || 'Open']);
+      sum.addRow(['Attendance Marked By', attLabel[s.market.attendance_source] || '—']);
+      if (s.market.closing_note) sum.addRow(['Closing Note', s.market.closing_note]);
+    }
+    sum.addRow([]);
+    sum.addRow(['SETTLE-UP CALCULATION', 'Amount (Rs.)']);
+    sum.getRow(sum.rowCount).font = { bold: true };
+    const calcRows = [
+      ['Total Billed', s.rec.billed],
+      [`  of which Extra Bills (${s.counts.extra})`, s.counts.extra_amount],
+      [`Less: Cancelled Bills (${s.counts.cancelled})`, -s.rec.cancelled_amount],
+      ['Less: Shortages & Returns', -s.rec.short_amount],
+      ['Expected Collection', s.rec.expected],
+      ['Cash Collected (net)', s.rec.by_mode.cash],
+      ['Online / UPI Collected', s.rec.by_mode.online],
+      ['Cheque Collected', s.rec.by_mode.cheque],
+      ['Credit Notes', s.rec.by_mode.credit_note],
+      ['Cash Discount (CD)', s.rec.by_mode.cash_discount],
+      ['Total Collected', s.rec.actual],
+      ['Variance / Pending (Expected − Collected)', s.rec.variance],
+      [],
+      ['CASH HANDOVER CHECK', 'Amount (Rs.)'],
+      ['Gross Cash Notes Counted', s.cash.gross_total ?? s.cash.total],
+      ['Less: Change Returned in Cash', -s.change.cash],
+      ['Net Cash to Hand Over / Deposit', s.cash.total],
+      ['Change Returned via Online / UPI (memo)', s.change.online],
+    ];
+    for (const row of calcRows) {
+      sum.addRow(row);
+      const r = sum.getRow(sum.rowCount);
+      if (['Expected Collection', 'Total Collected', 'Variance / Pending (Expected − Collected)', 'Net Cash to Hand Over / Deposit', 'CASH HANDOVER CHECK'].includes(row[0])) {
+        r.font = { bold: true };
+      }
+      if (typeof row[1] === 'number') r.getCell(2).numFmt = MONEY_FMT;
+    }
+    autosize(sum, [42, 22]);
+
+    const ds = wb.addWorksheet('Cash Denominations');
+    ds.addRow(['Denomination', 'Count', 'Amount']);
+    for (const r of s.cash.rows) ds.addRow([r.denom, r.count, r.amount]);
+    ds.addRow(['Notes counted', s.cash.rows.reduce((a, r) => a + r.count, 0), s.cash.gross_total ?? s.cash.total]);
+    if (s.change.cash > 0) ds.addRow(['Less: Change returned (cash)', '', -s.change.cash]);
+    ds.addRow(['Net cash to hand over', '', s.cash.total]);
+    ds.getRow(ds.rowCount).font = { bold: true };
+    styleHeader(ds);
+    moneyCells(ds, [3]);
+    autosize(ds, [28, 12, 18]);
+
+    const bs = wb.addWorksheet('Bill-wise Details');
+    bs.addRow(['S.No', 'Invoice', 'Date', 'Shop', 'Area', 'Type', 'Salesman', 'Amount', 'Short/Ret', 'Cash', 'Online', 'Cheque', 'CN', 'CD', 'Change Ret.', 'Collected', 'Balance', 'Status']);
+    for (const b of s.billLines) {
+      bs.addRow([
+        b.sno, b.invoice_no, b.bill_date, b.shop_name, b.shop_area, b.type, b.salesman,
+        b.amount, b.short_amount, b.cash, b.online, b.cheque, b.credit_note, b.cash_discount, b.change_returned, b.collected, b.balance, b.status,
+      ]);
+    }
+    bs.addRow([
+      '', 'TOTAL', '', `${s.counts.total} bills`, '', '', '',
+      s.rec.billed, s.rec.short_amount, s.rec.by_mode.cash, s.rec.by_mode.online, s.rec.by_mode.cheque,
+      s.rec.by_mode.credit_note, s.rec.by_mode.cash_discount, s.change.total, s.rec.actual, s.rec.variance, '',
+    ]);
+    bs.getRow(bs.rowCount).font = { bold: true };
+    styleHeader(bs);
+    moneyCells(bs, [8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    autosize(bs, [6, 20, 12, 26, 18, 9, 20, 12, 11, 11, 11, 11, 10, 10, 11, 12, 12, 13]);
+
+    const ss = wb.addWorksheet('Shortages & Returns');
+    ss.addRow(['Date', 'Type', 'Invoice', 'Shop', 'Product', 'Qty', 'Rate', 'Amount', 'Reason']);
+    for (const r of s.shortages) {
+      ss.addRow([r.short_date, r.kind === 'return' ? 'Return' : 'Shortage', r.invoice_no, r.shop_name, r.product, r.qty, r.rate, r.amount, r.reason]);
+    }
+    styleHeader(ss);
+    moneyCells(ss, [7, 8]);
+    autosize(ss, [12, 10, 20, 24, 24, 8, 10, 12, 30]);
+
+    const cs = wb.addWorksheet('Cancellations');
+    cs.addRow(['Date', 'Invoice', 'Shop', 'Amount', 'Reason']);
+    for (const c of s.cancellations) {
+      cs.addRow([c.cancel_date, c.invoice_no, c.shop_name, c.amount, c.reason]);
+    }
+    styleHeader(cs);
+    moneyCells(cs, [4]);
+    autosize(cs, [12, 20, 26, 14, 34]);
   }
 
   /* Collection report — per-day invoice-wise register in the CO-SHIP layout:
@@ -423,13 +671,107 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
   }
 
   if (report === 'cash-rollup') {
-    const { rows, total } = await cashRollup({ from, to, salesmanId });
+    const { rows, total, gross_total: grossTotal, change_returned: changeRet } = await cashRollup({ from, to, salesmanId });
+    const footerRows = (changeRet || 0) > 0
+      ? [['Notes counted', '', rs(grossTotal ?? total)], ['Less: change returned', '', `-${rs(changeRet)}`], ['Net cash in hand', '', rs(total)]]
+      : [['Total', '', rs(total)]];
     pdfTable(doc, ['Denomination', 'Count', 'Amount'],
-      rows.map((r) => [`Rs. ${r.denom}`, r.count, rs(r.amount)]).concat([['Total', '', rs(total)]]),
+      rows.map((r) => [`Rs. ${r.denom}`, r.count, rs(r.amount)]).concat(footerRows),
       [140, 100, 140]);
     doc.moveDown(0.6);
     doc.font('Helvetica').fontSize(9).fillColor('#182233')
       .text(`Cash collected between ${from} and ${to}. Use this sheet to prepare bank deposit bundles.`);
+  }
+
+  /* Market-closing settle-up PDF — full summary calculation, cash handover
+     denominations, bill-wise settlement breakdown, and shortages/cancellations. */
+  if (report === 'settlement') {
+    const s = await settlementData({ from, to, salesmanId });
+    const who = s.salesman ? `${s.salesman.code} - ${s.salesman.name}` : 'All salesmen';
+    const attLabel = { both: 'Punch + Bills', punch: 'Punch', bill_upload: 'Bill upload' };
+
+    doc.font('Helvetica-Bold').fontSize(12).fillColor('#182233').text('Market Closing Settle-Up Report');
+    doc.font('Helvetica').fontSize(8.5).fillColor('#5A6B7B')
+      .text(`${who} · ${from === to ? from : `${from} to ${to}`} · ${s.counts.total} bills (${s.counts.extra} extra, ${s.counts.cancelled} cancelled)`);
+    if (s.market) {
+      doc.text(`Market open (IST): ${s.market.punched_in || s.market.started_at || '-'} · Closed: ${s.market.ended_at || 'Open'} · Attendance: ${attLabel[s.market.attendance_source] || '-'}`);
+      if (s.market.closing_note) doc.text(`Closing note: ${s.market.closing_note}`);
+    }
+    doc.moveDown(0.6);
+
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#182233').text('Settle-Up Calculation');
+    doc.moveDown(0.25);
+    const calcLines = [
+      ['Total billed', s.rec.billed, false],
+      [`  of which extra bills (${s.counts.extra})`, s.counts.extra_amount, false],
+      [`Less: cancellations (${s.counts.cancelled})`, -s.rec.cancelled_amount, false],
+      ['Less: shortages & returns', -s.rec.short_amount, false],
+      ['Expected collection', s.rec.expected, true],
+      ['Cash collected (net)', s.rec.by_mode.cash, false],
+      ['Online / UPI', s.rec.by_mode.online, false],
+      ['Cheque', s.rec.by_mode.cheque, false],
+      ['Credit notes', s.rec.by_mode.credit_note, false],
+      ['Cash discount (CD)', s.rec.by_mode.cash_discount, false],
+      ['Total collected', s.rec.actual, true],
+      ['Variance / balance pending', s.rec.variance, true],
+      ['Gross cash notes counted', s.cash.gross_total ?? s.cash.total, false],
+      ['Less: change returned in cash', -s.change.cash, false],
+      ['Net cash to hand over / deposit', s.cash.total, true],
+    ];
+    for (const [label, value, bold] of calcLines) {
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9).fillColor('#182233');
+      doc.text(label, 36, doc.y, { width: 280, continued: true })
+        .text(rs(value), { width: 160, align: 'right' });
+    }
+    if (s.change.online > 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#5A6B7B')
+        .text(`Memo: ${rs(s.change.online)} change was returned via Online / UPI (does not reduce physical cash in hand).`);
+    }
+    doc.moveDown(0.7);
+
+    if (s.cash.rows.length > 0) {
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#182233').text('Cash Denominations (Handover Sheet)');
+      doc.moveDown(0.25);
+      const dRows = s.cash.rows.map((r) => [`Rs. ${r.denom}`, r.count, rs(r.amount)]);
+      if (s.change.cash > 0) dRows.push({ cells: ['Less: cash change', '', `-${rs(s.change.cash)}`], bold: false });
+      dRows.push({ cells: ['Net cash in hand', '', rs(s.cash.total)], bold: true });
+      pdfTable(doc, ['Denomination', 'Count', 'Amount'], dRows, [140, 80, 120]);
+    }
+
+    if (s.billLines.length > 0) {
+      if (doc.y > doc.page.height - 140) doc.addPage();
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#182233').text('Bill-wise Settlement Details');
+      doc.moveDown(0.25);
+      const bRows = s.billLines.map((b) => [
+        b.sno,
+        `${b.invoice_no}${b.type === 'Extra' ? ' *' : ''}`,
+        b.shop_name.slice(0, 22),
+        rs(b.amount),
+        rs(b.cash),
+        rs(b.online + b.cheque + b.credit_note + b.cash_discount),
+        rs(b.balance),
+        b.status === 'Part collected' ? 'Part' : b.status,
+      ]);
+      pdfTable(doc, ['#', 'Invoice (*Extra)', 'Shop', 'Bill', 'Cash', 'Other', 'Bal.', 'Status'], bRows, [24, 92, 114, 58, 56, 56, 56, 62]);
+    }
+
+    if (s.shortages.length > 0) {
+      if (doc.y > doc.page.height - 120) doc.addPage();
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#182233').text('Shortages & Returns');
+      doc.moveDown(0.25);
+      pdfTable(doc, ['Type', 'Invoice', 'Product', 'Qty', 'Amount', 'Reason'],
+        s.shortages.map((r) => [r.kind === 'return' ? 'Return' : 'Short', r.invoice_no, r.product.slice(0, 20), r.qty, rs(r.amount), r.reason.slice(0, 26)]),
+        [44, 88, 108, 34, 62, 178]);
+    }
+
+    if (s.cancellations.length > 0) {
+      if (doc.y > doc.page.height - 110) doc.addPage();
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#182233').text('Cancellations');
+      doc.moveDown(0.25);
+      pdfTable(doc, ['Invoice', 'Shop', 'Amount', 'Reason'],
+        s.cancellations.map((c) => [c.invoice_no, c.shop_name.slice(0, 24), rs(c.amount), c.reason.slice(0, 42)]),
+        [95, 130, 70, 220]);
+    }
   }
 
   /* Collection report — invoice-wise per-day register (CO-SHIP layout) with

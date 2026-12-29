@@ -236,8 +236,8 @@ router.post('/session/end', handle(async (req, res) => {
         const summary = await ex.collectionSummary({ from: date, to: date, salesmanId: req.user.id });
         if (summary.count > 0) {
           const [pdf, xlsx] = await Promise.all([
-            ex.buildPdf({ report: 'collection', from: date, to: date, salesmanId: req.user.id }),
-            ex.buildWorkbook({ report: 'collection', from: date, to: date, salesmanId: req.user.id }),
+            ex.buildPdf({ report: 'settlement', from: date, to: date, salesmanId: req.user.id }),
+            ex.buildWorkbook({ report: 'settlement', from: date, to: date, salesmanId: req.user.id }),
           ]);
           const send = mail.sendDayReportEmail({
             to: process.env.OFFICE_EMAIL,

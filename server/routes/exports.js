@@ -5,7 +5,7 @@ import { buildWorkbook, buildPdf, range } from '../exports.js';
 export const router = Router();
 router.use(requireAuth);
 
-const REPORTS = ['reconciliation', 'salesmen', 'bills', 'pending', 'cancellations', 'shortages', 'cash-rollup', 'collection'];
+const REPORTS = ['reconciliation', 'salesmen', 'bills', 'pending', 'cancellations', 'shortages', 'cash-rollup', 'collection', 'settlement'];
 // Office-only reports — salesmen must never read these.
 const ADMIN_REPORTS = ['audit'];
 

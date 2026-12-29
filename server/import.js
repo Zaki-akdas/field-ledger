@@ -394,8 +394,10 @@ export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = f
   for (const b of rows) {
     let targetUser = fallbackUser;
     if (allowSalesmanColumn && b.salesman) {
-      targetUser = findSalesman(b.salesman);
-      if (!targetUser) {
+      const matched = findSalesman(b.salesman);
+      if (matched) {
+        targetUser = matched;
+      } else if (!fallbackUser) {
         skipped.push({ row: 0, invoice_no: b.invoiceNo, reason: `Salesman "${b.salesman}" was not found.` });
         continue;
       }

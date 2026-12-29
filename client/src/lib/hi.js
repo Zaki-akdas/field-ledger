@@ -1008,6 +1008,11 @@ const HI = {
   '{count} bills added — ₹{amount} on the route. Attendance marked.': '{count} बिल जोड़े गए — रूट पर ₹{amount}। हाज़िरी दर्ज हो गई।',
   'Extra bill {invoice} added. Attendance marked.': 'एक्स्ट्रा बिल {invoice} जोड़ा गया। हाज़िरी दर्ज हो गई।',
   'Bill {invoice} added. Attendance marked.': 'बिल {invoice} जोड़ा गया। हाज़िरी दर्ज हो गई।',
+  'Market closed · Day ended': 'मार्केट बंद · दिन समाप्त',
+  'Download or share your full settle-up calculation below for the office.': 'ऑफ़िस के लिए अपना पूरा हिसाब (सेटल-अप रिपोर्ट) नीचे से डाउनलोड या शेयर करें।',
+  'Settle-up PDF': 'सेटल-अप PDF',
+  'Settle-up Excel': 'सेटल-अप Excel',
+  'Share settle-up': 'सेटल-अप शेयर करें',
 };
 
 export default HI;

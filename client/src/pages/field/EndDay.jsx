@@ -71,10 +71,10 @@ export default function EndDay() {
     };
   }, [billsRes.data]);
 
-  const runExport = async (format) => {
-    setExporting(format);
+  const runExport = async (format, report = 'collection') => {
+    setExporting(`${report}:${format}`);
     try {
-      const name = await downloadExport('collection', { from: reportFrom, to: today }, format);
+      const name = await downloadExport(report, { from: reportFrom, to: today }, format);
       push(format === 'pdf' ? t('PDF ready — open it to print or share.') : t('Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');
@@ -117,10 +117,10 @@ export default function EndDay() {
     }
   };
 
-  const shareReport = async () => {
+  const shareReport = async (report = 'collection') => {
     setSharing(true);
     try {
-      const how = await shareExport('collection', { from: reportFrom, to: today }, 'pdf');
+      const how = await shareExport(report, { from: reportFrom, to: today }, 'pdf');
       push(t(how === 'shared' ? 'Report shared — send it to the office.' : 'PDF downloaded — email or WhatsApp it to the office.'), 'success');
     } catch (err) {
       push(err.message, 'error');
@@ -197,14 +197,25 @@ export default function EndDay() {
 
       {ended ? (
         <Card className="border-settled/30 bg-settled-tint p-5 text-center">
-          <p className="text-[13px] font-semibold uppercase tracking-wider text-settled-deep">{t('Day ended')}</p>
+          <p className="text-[13px] font-semibold uppercase tracking-wider text-settled-deep">{t('Market closed · Day ended')}</p>
           <p className="num mt-1 text-[15px] text-ink-soft">{String(sessionData.session.ended_at).slice(11, 16)}</p>
           {sessionData.session.closing_note && (
             <p className="mt-3 text-[14px] text-ink">{sessionData.session.closing_note}</p>
           )}
           <p className="mt-3 text-[13px] text-ink-soft">
-            {t('Come back tomorrow — the office can see today’s numbers already.')}
+            {t('Download or share your full settle-up calculation below for the office.')}
           </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Btn size="sm" variant="primary" disabled={Boolean(exporting) || sharing} onClick={() => runExport('pdf', 'settlement')}>
+              {t('Settle-up PDF')}
+            </Btn>
+            <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={() => runExport('xlsx', 'settlement')}>
+              {t('Settle-up Excel')}
+            </Btn>
+            <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={() => shareReport('settlement')}>
+              {t('Share settle-up')}
+            </Btn>
+          </div>
         </Card>
       ) : (
         <Card className="p-4">
@@ -220,6 +231,14 @@ export default function EndDay() {
             )}
             <KeyValue label={t('Variance')} value={<Variance value={dash.variance} />} />
           </dl>
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+            <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={() => runExport('xlsx', 'settlement')}>
+              {t('Settle-up Excel')}
+            </Btn>
+            <Btn size="sm" variant="secondary" disabled={Boolean(exporting) || sharing} onClick={() => runExport('pdf', 'settlement')}>
+              {t('Settle-up PDF')}
+            </Btn>
+          </div>
         </Card>
       )}
 

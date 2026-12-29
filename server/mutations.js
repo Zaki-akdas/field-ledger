@@ -38,6 +38,7 @@ export async function createBill({ payload = {}, user }) {
   if (!invoiceNo) throw new HttpError(400, 'Enter the invoice number.');
   if (!shopName) throw new HttpError(400, 'Enter the customer or shop name.');
   if (!Number.isFinite(amt) || amt <= 0) throw new HttpError(400, 'Enter a bill amount greater than zero.');
+  if (amt > 100_000_000) throw new HttpError(400, `Bill amount ₹${amt.toLocaleString('en-IN')} is too large — check that two columns were not merged.`);
 
   const dupe = await q1('SELECT b.*, s.name AS shop_name FROM bills b JOIN shops s ON s.id = b.shop_id WHERE b.invoice_no = $1', [invoiceNo]);
   if (dupe) {

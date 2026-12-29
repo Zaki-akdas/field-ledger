@@ -68,16 +68,55 @@ function cleanDsm(raw) {
     .trim();
 }
 
+/**
+ * Parse one or more Indian-format amounts from a column's raw PDF tokens.
+ * Joins wrapped fragments ("₹ 10,76\n9" -> 10769, "₹ 6,63,87\n6" -> 663876)
+ * WITHOUT ever gluing two separate amounts together ("10,769" + "10,36,112"
+ * stays [10769, 1036112], never 107691036112).
+ */
+function parseColumnAmounts(tokens) {
+  const clean = (tokens || []).map((t) => String(t || '').trim()).filter(Boolean);
+  if (!clean.length) return [];
+
+  const merged = [];
+  for (const tok of clean) {
+    const prev = merged[merged.length - 1];
+    const isRupeeNum = prev === '₹' && /^[\d,]+(?:\.\d+)?$/.test(tok);
+    const isWrappedDigits = prev && /^\d{1,3}(?:\.\d+)?$/.test(tok) && /(?:,\d{1,2}|,)$/.test(prev);
+    const isDecimalTail = prev && /^\.\d{1,2}$/.test(tok) && /[\d,]$/.test(prev);
+    if (isRupeeNum) {
+      merged[merged.length - 1] = `₹${tok}`;
+    } else if (isWrappedDigits || isDecimalTail) {
+      merged[merged.length - 1] = `${prev}${tok}`;
+    } else {
+      merged.push(tok);
+    }
+  }
+
+  const out = [];
+  for (const m of merged) {
+    // Handle multiple amounts that pdf.js kept inside one string token (e.g. "₹ 10,769 ₹ 10,36,112")
+    const parts = m.match(/₹?\s*\d[\d,]*(?:\.\d+)?/g) || [];
+    for (const p of parts) {
+      const n = amountOf(p);
+      if (Number.isFinite(n) && n > 0) out.push(n);
+    }
+  }
+  return out;
+}
+
+const MAX_BILL_AMOUNT = 100_000_000; // ₹10 crore sanity guard against merged columns
+
+/* ----------------------------------------------------- coordinate parser --- */
+
 function joinWrappedTokens(parts, mode = 'text') {
   const list = (parts || []).map((p) => String(p || '').trim()).filter(Boolean);
   if (list.length === 0) return '';
-  if (mode === 'bill_no' || mode === 'amount') {
+  if (mode === 'bill_no') {
     return list.join('').replace(/\s+/g, '');
   }
   return list.join(' ').replace(/\s+/g, ' ').trim();
 }
-
-/* ----------------------------------------------------- coordinate parser --- */
 
 /** Group PDF text items into horizontal visual lines (sorted top → bottom, left → right). */
 function groupIntoLines(items, yTol = 1.5) {
@@ -329,9 +368,25 @@ function extractBillFromBuckets(rowLines, columns, { billDate, useFileDate }) {
   const salesman = cleanDsm(joinWrappedTokens(byCol.dsm, 'text'));
   const area = joinWrappedTokens(byCol.beat, 'text');
 
-  const netAmt = amountOf(joinWrappedTokens(byCol.net_amt, 'amount'));
-  const invAmt = amountOf(joinWrappedTokens(byCol.invoice_amt, 'amount'));
-  const amount = Number.isFinite(netAmt) && netAmt > 0 ? netAmt : (Number.isFinite(invAmt) && invAmt > 0 ? invAmt : NaN);
+  const netAmts = parseColumnAmounts(byCol.net_amt);
+  const invAmts = parseColumnAmounts(byCol.invoice_amt);
+  const netAmt = netAmts[0] ?? NaN;
+  const invAmt = invAmts[0] ?? NaN;
+  let amount = NaN;
+  if (Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT) {
+    amount = netAmt;
+  }
+  if (Number.isFinite(invAmt) && invAmt > 0 && invAmt <= MAX_BILL_AMOUNT) {
+    // If netAmt is missing, implausibly huge vs invoice amount, or accidentally
+    // picked up Total Outs. (> 5x Invoice Amt), prefer Invoice Amt.
+    if (!Number.isFinite(amount) || (amount > invAmt * 5 && invAmt <= MAX_BILL_AMOUNT)) {
+      amount = invAmt;
+    }
+  }
+  // If both columns bled together into invoice_amt with no net_amt, e.g. [inv, net]
+  if (!Number.isFinite(amount) && invAmts.length >= 2 && invAmts[1] <= MAX_BILL_AMOUNT) {
+    amount = invAmts[1];
+  }
 
   return { sno, invoiceNo, date, shopName, salesman, area, amount };
 }
@@ -351,6 +406,7 @@ async function parseTabularPdf(raw, { billDate, useFileDate }) {
     if (!b.invoiceNo) { skipped.push({ row: b.sno || 0, invoice_no: '', reason: 'No bill number found on this row.' }); return; }
     if (!b.shopName) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'No customer name for this row.' }); return; }
     if (!Number.isFinite(b.amount) || b.amount <= 0) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'No net amount for this bill in the PDF.' }); return; }
+    if (b.amount > MAX_BILL_AMOUNT) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: `Amount looks invalid (${b.amount}) — check this row in the PDF.` }); return; }
     if (seen.has(b.invoiceNo)) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'This invoice number appears twice in the same file.' }); return; }
     seen.add(b.invoiceNo);
     bills.push({
@@ -488,6 +544,7 @@ async function parseStreamPdf(raw, { billDate, useFileDate }) {
 
     if (!shopName) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No customer name for this row.' }); continue; }
     if (!Number.isFinite(amount) || amount <= 0) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No net amount for this bill in the PDF.' }); continue; }
+    if (amount > MAX_BILL_AMOUNT) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: `Amount looks invalid (${amount}) — check this row in the PDF.` }); continue; }
     if (seen.has(r.invoiceNo)) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'This invoice number appears twice in the same file.' }); continue; }
     seen.add(r.invoiceNo);
     bills.push({ invoiceNo: r.invoiceNo, shopName, area: '', salesman, amount, date: r.date });

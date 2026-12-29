@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { q, round2, billRow } from './db.js';
+import { q, round2, billRow, withSavepoint } from './db.js';
 import { createBill } from './mutations.js';
 import { todayISO } from './dates.js';
 
@@ -409,7 +409,9 @@ export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = f
 
     try {
       const today = todayISO();
-      const out = await createBill({
+      // Isolate each bill in a savepoint so one bad/duplicate row never aborts
+      // the request transaction and breaks every remaining row in the upload.
+      const out = await withSavepoint(() => createBill({
         payload: {
           invoice_no: b.invoiceNo,
           shop_name: b.shopName || `Unnamed customer ${b.invoiceNo}`,
@@ -425,7 +427,7 @@ export async function commitBillRows(rows, { salesmanId, allowSalesmanColumn = f
           _skip_attendance: allowSalesmanColumn && b.date !== today,
         },
         user: targetUser,
-      });
+      }));
       if (!out.deduped) {
         created += 1;
         itemsCount += (b.items || []).length;

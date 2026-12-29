@@ -368,24 +368,21 @@ function extractBillFromBuckets(rowLines, columns, { billDate, useFileDate }) {
   const salesman = cleanDsm(joinWrappedTokens(byCol.dsm, 'text'));
   const area = joinWrappedTokens(byCol.beat, 'text');
 
-  const netAmts = parseColumnAmounts(byCol.net_amt);
+  // Always take Invoice Amt (the main bill amount) first; fall back to Net Amt
+  // only when Invoice Amt is missing or invalid. Never use Total Outs.
   const invAmts = parseColumnAmounts(byCol.invoice_amt);
-  const netAmt = netAmts[0] ?? NaN;
+  const netAmts = parseColumnAmounts(byCol.net_amt);
   const invAmt = invAmts[0] ?? NaN;
+  const netAmt = netAmts[0] ?? NaN;
   let amount = NaN;
-  if (Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT) {
+  if (Number.isFinite(invAmt) && invAmt > 0 && invAmt <= MAX_BILL_AMOUNT) {
+    amount = invAmt;
+  } else if (Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT) {
     amount = netAmt;
   }
-  if (Number.isFinite(invAmt) && invAmt > 0 && invAmt <= MAX_BILL_AMOUNT) {
-    // If netAmt is missing, implausibly huge vs invoice amount, or accidentally
-    // picked up Total Outs. (> 5x Invoice Amt), prefer Invoice Amt.
-    if (!Number.isFinite(amount) || (amount > invAmt * 5 && invAmt <= MAX_BILL_AMOUNT)) {
-      amount = invAmt;
-    }
-  }
-  // If both columns bled together into invoice_amt with no net_amt, e.g. [inv, net]
-  if (!Number.isFinite(amount) && invAmts.length >= 2 && invAmts[1] <= MAX_BILL_AMOUNT) {
-    amount = invAmts[1];
+  // If Invoice Amt somehow captured Total Outs. (e.g. > 5x Net Amt), use Net Amt.
+  if (Number.isFinite(amount) && Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT && amount > netAmt * 5) {
+    amount = netAmt;
   }
 
   return { sno, invoiceNo, date, shopName, salesman, area, amount };
@@ -537,10 +534,18 @@ async function parseStreamPdf(raw, { billDate, useFileDate }) {
     const amounts = [];
     for (const am of tail.matchAll(/₹\s*(\d[\d,]*(?:\.\d+)?)/g)) amounts.push(amountOf(am[1]));
     if (!amounts.length) {
-      for (const am of tail.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})*(?:\.\d+)?)(?![\d.,])/g)) amounts.push(amountOf(am[1]));
+      for (const am of tail.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{2,3})*(?:\.\d+)?)(?![\d.,])/g)) amounts.push(amountOf(am[1]));
     }
-    // Column order is Invoice Amt, Net Amt, Total Outs. — Net Amt is index 1.
-    const amount = amounts.length >= 2 ? amounts[1] : amounts[0] ?? null;
+    // Column order is Invoice Amt, Net Amt, Total Outs. — take Invoice Amt
+    // (main bill amount, index 0), falling back to Net Amt (index 1).
+    const invAmt = amounts[0];
+    const netAmt = amounts[1];
+    let amount = Number.isFinite(invAmt) && invAmt > 0 && invAmt <= MAX_BILL_AMOUNT
+      ? invAmt
+      : (Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT ? netAmt : null);
+    if (amount != null && Number.isFinite(netAmt) && netAmt > 0 && netAmt <= MAX_BILL_AMOUNT && amount > netAmt * 5) {
+      amount = netAmt;
+    }
 
     if (!shopName) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No customer name for this row.' }); continue; }
     if (!Number.isFinite(amount) || amount <= 0) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No net amount for this bill in the PDF.' }); continue; }

@@ -22,6 +22,7 @@ const MODES = [
 ];
 
 const CD_PCTS = [1, 2, 3, 5];
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const CN_REASONS = ['Rate difference', 'Returned empty crates', 'Scheme credit', 'Damaged goods adjustment', 'Other'];
 const BANKS = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Bank of India', 'Punjab National Bank', 'Kotak Mahindra Bank', 'Other'];
@@ -52,6 +53,8 @@ export default function Collect() {
 
   const [modes, setModes] = useState(['cash']);
   const [counts, setCounts] = useState({});
+  const [change, setChange] = useState({ amount: '', mode: 'cash', note: '' });
+  const [changeOpen, setChangeOpen] = useState(false);
   const [online_, setOnlineEntry] = useState({ amount: '', ref_no: '', note: '', file: null });
   const [cheque, setCheque] = useState({ amount: '', ref_no: '', bank: '', cheque_date: '', file: null });
   const [credit, setCredit] = useState({ amount: '', ref_no: '', note: '' });
@@ -84,7 +87,7 @@ export default function Collect() {
   // draft in progress is never overwritten.
   useEffect(() => {
     if (!bill || usualDone) return;
-    const touched = online_.amount || cheque.amount || credit.amount || cd.amount
+    const touched = online_.amount || cheque.amount || credit.amount || cd.amount || change.amount
       || Object.values(counts).some((c) => Number(c) > 0);
     if (touched) { setUsualDone(true); return; }
     const pct = usualCashPct;
@@ -103,7 +106,7 @@ export default function Collect() {
     setOnlineEntry((o) => ({ ...o, amount: String(onlineAmt) }));
     setUsualDone(true);
     push(t('Usual here: {cashPct}% cash · {onlinePct}% online — filled it in.', { cashPct: pct, onlinePct: 100 - pct }), 'success');
-  }, [bill, usualDone, usualCashPct, outstanding, counts, online_, cheque, credit, cd, push, t]);
+  }, [bill, usualDone, usualCashPct, outstanding, counts, change.amount, online_, cheque, credit, cd, push, t]);
 
   const hasCash = modes.includes('cash');
   const hasOnline = modes.includes('online');
@@ -111,13 +114,15 @@ export default function Collect() {
   const hasCredit = modes.includes('credit_note');
   const hasCd = modes.includes('cash_discount');
 
-  const cashTotal = useMemo(() => (hasCash ? totalOf(counts) : 0), [hasCash, counts]);
+  const cashReceived = useMemo(() => (hasCash ? totalOf(counts) : 0), [hasCash, counts]);
+  const changeAmt = hasCash ? Math.max(0, round2(Number(change.amount) || 0)) : 0;
+  const cashTotal = hasCash ? Math.max(0, round2(cashReceived - changeAmt)) : 0;
   const total = useMemo(
-    () => cashTotal
+    () => round2(cashTotal
       + (hasOnline ? Number(online_.amount) || 0 : 0)
       + (hasCheque ? Number(cheque.amount) || 0 : 0)
       + (hasCredit ? Number(credit.amount) || 0 : 0)
-      + (hasCd ? Number(cd.amount) || 0 : 0),
+      + (hasCd ? Number(cd.amount) || 0 : 0)),
     [cashTotal, hasOnline, hasCheque, hasCredit, hasCd, online_, cheque, credit, cd],
   );
 
@@ -128,6 +133,23 @@ export default function Collect() {
     + (hasCredit ? Number(credit.amount) || 0 : 0)
     + (hasCd ? Number(cd.amount) || 0 : 0);
   const restOutstanding = Math.max(0, outstanding - otherTotal);
+  const cashBalanceDue = Math.max(0, round2(outstanding - total + cashTotal));
+  const cashExcess = hasCash && cashReceived > cashBalanceDue + 0.5 ? round2(cashReceived - cashBalanceDue) : 0;
+  const changeChips = useMemo(() => {
+    if (cashBalanceDue <= 0) return [];
+    const cands = [
+      Math.ceil(cashBalanceDue / 100) * 100,
+      Math.ceil(cashBalanceDue / 500) * 500,
+    ].filter((n) => n > cashBalanceDue + 0.5);
+    return [...new Set(cands)].map((n) => ({ note: n, ret: round2(n - cashBalanceDue) }));
+  }, [cashBalanceDue]);
+  const changeBreakdown = useMemo(() => {
+    if (changeAmt <= 0 || change.mode !== 'cash') return '';
+    return Object.entries(decompose(changeAmt))
+      .sort(([a], [b]) => Number(b) - Number(a))
+      .map(([d, c]) => `${c}×₹${d}`)
+      .join(' · ');
+  }, [changeAmt, change.mode]);
   const pct = ratio ?? 50;
   const cashShare = Math.ceil((restOutstanding * pct) / 100);
   const onlineShare = restOutstanding - cashShare;
@@ -145,12 +167,35 @@ export default function Collect() {
 
   const toggleMode = (key) => setModes((m) => (m.includes(key) ? m.filter((x) => x !== key) : [...m, key]));
 
-  const fillCash = (amount) => setCounts(decompose(amount));
+  const fillCash = (amount) => {
+    setCounts(decompose(amount));
+    setChange((c) => (c.amount ? { ...c, amount: '' } : c));
+  };
+
+  const applyRoundNote = (note, ret) => {
+    setCounts(decompose(note));
+    setChange((c) => ({ ...c, amount: String(ret) }));
+    setChangeOpen(true);
+  };
+
+  const clearCash = () => {
+    setCounts({});
+    setChange({ amount: '', mode: 'cash', note: '' });
+    setChangeOpen(false);
+  };
 
   const validate = () => {
+    if (hasCash && change.amount !== '' && Number(change.amount) < 0) {
+      return t('Change returned cannot be negative.');
+    }
+    if (hasCash && changeAmt > 0 && cashReceived <= 0) {
+      return t('Count the cash received before entering change returned.');
+    }
+    if (hasCash && changeAmt > 0 && changeAmt >= cashReceived) {
+      return t('Change returned must be less than the cash received.');
+    }
     if (total <= 0) return t('Enter an amount in at least one mode before saving.');
     if (total > outstanding + 1) return t('You’ve entered ₹{entered} but only ₹{outstanding} is outstanding on this bill.', { entered: money(total), outstanding: money(outstanding) });
-    if (modes.includes('online') && (Number(online_.amount) || 0) > 0 && !online_.ref_no.trim()) return t('Add the UTR or reference number for the online payment.');
     if (modes.includes('cheque') && (Number(cheque.amount) || 0) > 0 && (!cheque.ref_no.trim() || !cheque.bank)) return t('Add the cheque number and the bank name.');
     if (modes.includes('credit_note') && (Number(credit.amount) || 0) > 0 && !credit.ref_no.trim()) return t('Add the credit note number.');
     return null;
@@ -164,13 +209,20 @@ export default function Collect() {
     try {
       const entries = [];
       if (hasCash && cashTotal > 0) {
-        entries.push({
+        const cashEntry = {
           mode: 'cash',
           amount: cashTotal,
           denominations: Object.entries(counts)
             .filter(([, c]) => Number(c) > 0)
             .map(([denom, count]) => ({ denom: Number(denom), count: Number(count) })),
-        });
+        };
+        if (changeAmt > 0) {
+          cashEntry.tendered_amount = cashReceived;
+          cashEntry.change_returned = changeAmt;
+          cashEntry.change_mode = change.mode === 'online' ? 'online' : 'cash';
+          if (change.note.trim()) cashEntry.note = change.note.trim();
+        }
+        entries.push(cashEntry);
       }
       if (hasOnline && (Number(online_.amount) || 0) > 0) {
         entries.push({ mode: 'online', amount: Number(online_.amount), ref_no: online_.ref_no.trim(), note: online_.note.trim(), ...(await attach(online_.file, online)) });
@@ -301,22 +353,136 @@ export default function Collect() {
 
       {modes.includes('cash') && (
         <Card className="mt-4 p-4">
-          <div className="flex items-end justify-between">
+          <div className="flex items-end justify-between gap-3">
             <div>
               <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-soft">{t('Cash')}</p>
               <p className="text-[12px] text-ink-faint">{t('Count the bundle — notes, then coins')}</p>
             </div>
             <div className="text-right">
               <p className="num text-[22px] leading-none font-medium">₹{money(cashTotal)}</p>
+              {changeAmt > 0 && (
+                <p className="num mt-1 text-[11.5px] text-ink-faint">
+                  {t('₹{received} − ₹{change}', { received: money(cashReceived), change: money(changeAmt) })}
+                </p>
+              )}
             </div>
           </div>
 
           <DenomGrid counts={counts} onChange={setCounts} className="mt-3.5" />
 
+          {cashExcess > 0 && Math.abs(changeAmt - cashExcess) > 0.5 && (
+            <div className="anim-fade mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-attention/30 bg-attention-tint px-3 py-2.5">
+              <p className="text-[12.5px] text-ink">
+                {t('₹{received} received — ₹{extra} extra for change?', { received: money(cashReceived), extra: money(cashExcess) })}
+              </p>
+              <Btn
+                size="sm"
+                onClick={() => {
+                  setChange((c) => ({ ...c, amount: String(cashExcess) }));
+                  setChangeOpen(true);
+                }}
+              >
+                {t('Return ₹{amount} change', { amount: money(cashExcess) })}
+              </Btn>
+            </div>
+          )}
+
+          {(changeOpen || changeAmt > 0) && (
+            <div className="anim-fade mt-3.5 rounded-lg border border-line bg-paper p-3 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[12.5px] font-semibold text-ink">{t('Change returned')}</p>
+                  <p className="text-[11.5px] text-ink-faint">{t('Shopkeeper gave a bigger note? Enter the change returned so only the net amount hits the bill.')}</p>
+                </div>
+                {changeAmt > 0 && (
+                  <button
+                    type="button"
+                    className="shrink-0 text-[12px] text-ink-soft underline underline-offset-2 hover:text-ink"
+                    onClick={() => setChange({ amount: '', mode: 'cash', note: '' })}
+                  >
+                    {t('Clear')}
+                  </button>
+                )}
+              </div>
+
+              {changeChips.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {changeChips.map((chip) => (
+                    <button
+                      key={chip.note}
+                      type="button"
+                      onClick={() => applyRoundNote(chip.note, chip.ret)}
+                      className={cx(
+                        'num h-8 rounded-full border px-3 text-[12px] font-medium transition-colors active:scale-[0.97]',
+                        cashReceived === chip.note && Math.abs(changeAmt - chip.ret) < 0.5
+                          ? 'border-ink bg-ink text-paper'
+                          : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+                      )}
+                    >
+                      {t('₹{note} · return ₹{ret}', { note: money(chip.note), ret: money(chip.ret) })}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Field label={t('Change returned (₹)')}>
+                  <Input
+                    mono
+                    inputMode="decimal"
+                    value={change.amount}
+                    onChange={(e) => setChange((c) => ({ ...c, amount: e.target.value }))}
+                    placeholder="0"
+                  />
+                </Field>
+                <Field label={t('Change given via')}>
+                  <Select value={change.mode} onChange={(e) => setChange((c) => ({ ...c, mode: e.target.value }))}>
+                    <option value="cash">{t('Cash')}</option>
+                    <option value="online">{t('Online / UPI')}</option>
+                  </Select>
+                </Field>
+              </div>
+
+              <Field label={t('Note (optional)')}>
+                <Input
+                  value={change.note}
+                  onChange={(e) => setChange((c) => ({ ...c, note: e.target.value }))}
+                  placeholder={t('e.g. Returned ₹70 via GPay')}
+                />
+              </Field>
+
+              {changeAmt > 0 && change.mode === 'cash' && changeBreakdown && (
+                <p className="num text-[12px] text-ink-soft">
+                  {t('Give back ₹{amount}: {breakdown}', { amount: money(changeAmt), breakdown: changeBreakdown })}
+                </p>
+              )}
+
+              {changeAmt > 0 && cashReceived > 0 && (
+                <p className={cx('num text-[12.5px] font-medium', changeAmt >= cashReceived ? 'text-attention' : 'text-settled')}>
+                  {changeAmt >= cashReceived
+                    ? t('Change returned must be less than the cash received.')
+                    : t('Received ₹{received} − Change ₹{change} = Net cash ₹{net}', {
+                      received: money(cashReceived),
+                      change: money(changeAmt),
+                      net: money(cashTotal),
+                    })}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <Btn size="sm" onClick={() => fillCash(outstanding)}>{t('Fill ₹{amount}', { amount: money(outstanding) })}</Btn>
-            <Btn size="sm" onClick={() => fillCash(outstanding - total + cashTotal)}>{t('Fill balance ₹{amount}', { amount: money(Math.max(0, outstanding - total + cashTotal)) })}</Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setCounts({})}>{t('Clear')}</Btn>
+            <Btn size="sm" onClick={() => fillCash(cashBalanceDue)}>{t('Fill balance ₹{amount}', { amount: money(cashBalanceDue) })}</Btn>
+            <Btn
+              size="sm"
+              variant={changeOpen || changeAmt > 0 ? 'primary' : 'secondary'}
+              onClick={() => setChangeOpen((o) => !o)}
+              aria-pressed={changeOpen || changeAmt > 0}
+            >
+              {t('Return change')}
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={clearCash}>{t('Clear')}</Btn>
           </div>
         </Card>
       )}
@@ -331,7 +497,7 @@ export default function Collect() {
           <Field label={t('Amount')}>
             <Input mono inputMode="decimal" value={online_.amount} onChange={(e) => setOnlineEntry({ ...online_, amount: e.target.value })} placeholder="0" />
           </Field>
-          <Field label={t('UTR / reference number')} hint={t('Copy it from the payment screen — the office reconciles on this.')}>
+          <Field label={t('UTR / reference number (optional)')} hint={t('Optional — helps the office match this against the bank statement.')}>
             <Input mono value={online_.ref_no} onChange={(e) => setOnlineEntry({ ...online_, ref_no: e.target.value })} placeholder="UTR123456789012" autoCapitalize="characters" />
           </Field>
           <Field label={t('Method (optional)')}>
@@ -451,13 +617,18 @@ export default function Collect() {
           offset follows it there. */}
       <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur lg:bottom-[calc(88px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[560px] px-4 py-3 lg:max-w-[760px]">
-          <div className="mb-2 flex items-baseline justify-between">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
             <span className="text-[12.5px] text-ink-soft">{t('Collecting')}</span>
             <span className="flex items-baseline gap-2">
               <span className="num text-[20px] font-medium">₹{money(total)}</span>
               <span className="num text-[12.5px] text-ink-faint">{t('of ₹{amount}', { amount: money(outstanding) })}</span>
             </span>
           </div>
+          {hasCash && changeAmt > 0 && cashReceived > 0 && (
+            <p className="num mb-1.5 text-[12px] text-ink-soft">
+              {t('Cash received ₹{received} − Change ₹{change}', { received: money(cashReceived), change: money(changeAmt) })}
+            </p>
+          )}
           {total > 0 && shortfall > 1 && (
             <p className="mb-2 text-[12.5px] text-attention">
               {t('₹{amount} will stay outstanding on this bill.', { amount: money(shortfall) })}

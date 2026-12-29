@@ -51,6 +51,14 @@ export default function CashRollup() {
             <Card className="p-5">
               <p className="text-[11.5px] uppercase tracking-wider text-ink-faint">{t('Cash in hand')}</p>
               <p className="num mt-1 text-[36px] leading-none font-medium">₹{money(data.total)}</p>
+              {(data.change_returned || 0) > 0 && (
+                <p className="num mt-2 text-[12.5px] text-ink-soft">
+                  {t('Notes counted ₹{gross} − change returned ₹{change}', {
+                    gross: money(data.gross_total ?? (data.total + data.change_returned)),
+                    change: money(data.change_returned),
+                  })}
+                </p>
+              )}
               <div className="mt-5 space-y-2 border-t border-line pt-4">
                 {data.rows.filter((r) => r.count > 0).slice(0, 10).map((r) => (
                   <div key={r.denom} className="flex items-center gap-3">

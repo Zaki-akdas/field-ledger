@@ -185,6 +185,15 @@ export default function BillDetail() {
               <div key={c.id} className="flex items-start justify-between gap-3 px-3.5 py-3">
                 <div className="min-w-0">
                   <p className="text-[14px] font-medium">{t(MODE_LABEL[c.mode] || c.mode)}</p>
+                  {Number(c.change_returned) > 0 && (
+                    <p className="num text-[12px] text-ink-soft">
+                      {t('Received ₹{received} · change ₹{change} ({via})', {
+                        received: money(c.tendered_amount ?? (Number(c.amount) + Number(c.change_returned))),
+                        change: money(c.change_returned),
+                        via: c.change_mode === 'online' ? t('Online / UPI') : t('Cash'),
+                      })}
+                    </p>
+                  )}
                   {c.ref_no && <p className="num truncate text-[12px] text-ink-faint">{c.ref_no}</p>}
                   {c.note && <p className="text-[12px] text-ink-soft">{c.note}</p>}
                   {c.bank && <p className="text-[12px] text-ink-soft">{c.bank}{c.cheque_date ? ` · ${dateLabel(c.cheque_date)}` : ''}</p>}

@@ -51,19 +51,23 @@ async function insertRow(client, table, row) {
 
 /** Copy every child row of a bill from its live table into the payload. */
 async function snapshotBillChildren(client, billId) {
-  const [collections, short_items, cancellations, bill_edits, bank_matches] = await Promise.all([
+  const [collections, short_items, cancellations, bill_edits, bank_matches, hasItems] = await Promise.all([
     q('SELECT * FROM collections WHERE bill_id = $1', [billId], client),
     q('SELECT * FROM short_items WHERE bill_id = $1', [billId], client),
     q('SELECT * FROM cancellations WHERE bill_id = $1', [billId], client),
     q('SELECT * FROM bill_edits WHERE bill_id = $1', [billId], client),
     q('SELECT * FROM bank_matches WHERE collection_id IN (SELECT id FROM collections WHERE bill_id = $1)', [billId], client),
+    q1("SELECT to_regclass('public.bill_items') IS NOT NULL AS exists", [], client),
   ]);
+  const bill_items = hasItems?.exists
+    ? await q('SELECT * FROM bill_items WHERE bill_id = $1 ORDER BY id', [billId], client)
+    : [];
   // Cash denominations hang off collections, so gather them per collection.
   const cash_denominations = [];
   for (const c of collections) {
     cash_denominations.push(...await q('SELECT * FROM cash_denominations WHERE collection_id = $1', [c.id], client));
   }
-  return { collections, cash_denominations, short_items, cancellations, bill_edits, bank_matches };
+  return { bill_items, collections, cash_denominations, short_items, cancellations, bill_edits, bank_matches };
 }
 
 /* --------------------------------------------------------------- snapshots --- */
@@ -113,6 +117,7 @@ export async function restoreFromTrash(payload) {
     for (const b of bills) {
       const bill = b.bill || b;
       await insertRow(client, 'bills', bill);
+      for (const it of b.bill_items || []) await insertRow(client, 'bill_items', it);
       for (const c of b.collections || []) {
         await insertRow(client, 'collections', c);
         for (const d of b.cash_denominations || []) {

@@ -175,7 +175,7 @@ export default function PendingBills() {
         onClose={() => setEditing(null)}
         onSaved={(_bill, changed) => {
           setEditing(null);
-          push(changed.length ? `Saved — ${changed.map((c) => c.label).join(', ')} updated.` : 'No changes to save.', 'success');
+          push(changed.length ? t('Saved — {fields} updated, change recorded.', { fields: changed.map((c) => c.label).join(', ') }) : t('No changes to save.'), 'success');
           reload();
         }}
       />

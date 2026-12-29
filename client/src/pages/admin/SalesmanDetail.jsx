@@ -121,7 +121,16 @@ export default function SalesmanDetail() {
             col('Invoice', (c) => c.invoice_no, null, 'top'),
             col('Mode', (c) => t(MODE_LABEL[c.mode] || c.mode), null, 'mid'),
             col('Note', (c) => (
-              <span className="block max-w-[180px] whitespace-normal">
+              <span className="block max-w-[200px] whitespace-normal">
+                {Number(c.change_returned) > 0 && (
+                  <span className="num block text-[12px] text-ink-soft">
+                    {t('Received ₹{received} · change ₹{change} ({via})', {
+                      received: money(c.tendered_amount ?? (Number(c.amount) + Number(c.change_returned))),
+                      change: money(c.change_returned),
+                      via: c.change_mode === 'online' ? t('Online / UPI') : t('Cash'),
+                    })}
+                  </span>
+                )}
                 {c.note && <span>{c.note}</span>}
                 {c.attachment && (
                   <span className="mt-1 block">

@@ -3,6 +3,7 @@
  */
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
+import { withSavepoint } from '../db.js';
 import { SYNC_TYPES, HttpError } from '../mutations.js';
 
 export const router = Router();
@@ -21,7 +22,7 @@ router.post('/', async (req, res, next) => {
         continue;
       }
       try {
-        const out = await fn({ payload: { ...(op.payload || {}), client_id: op.id }, user: req.user });
+        const out = await withSavepoint(() => fn({ payload: { ...(op.payload || {}), client_id: op.id }, user: req.user }));
         results.push({ id: op.id, ok: true, deduped: Boolean(out.deduped), data: out });
       } catch (err) {
         results.push({

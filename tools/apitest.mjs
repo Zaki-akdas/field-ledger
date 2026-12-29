@@ -250,8 +250,53 @@ async function main() {
   if (!bill) throw new Error(`Sandbox bill ${testInvoice} missing — aborting before any real bill is touched`);
   const amount = Math.round(bill.expected_amount);
 
-  const noUtr = await call('POST', '/collections', { token: S, body: { bill_id: bill.id, entries: [{ mode: 'online', amount: 500 }] } });
-  check('Online without UTR is refused', noUtr.status === 422 && /UTR/.test(noUtr.data.error), noUtr.data.error);
+  const noUtrBillRes = await call('POST', '/bills', {
+    token: S,
+    body: { invoice_no: `INV/TEST/NOUTR-${Date.now()}`, shop_name: 'No UTR Shop', amount: 500 },
+  });
+  const noUtrBill = noUtrBillRes.data?.bill;
+  if (noUtrBill) {
+    const noUtr = await call('POST', '/collections', {
+      token: S,
+      body: { bill_id: noUtrBill.id, client_id: `test-noutr-${Date.now()}`, entries: [{ mode: 'online', amount: 500 }] },
+    });
+    check('Online without UTR is accepted', noUtr.status === 201 && noUtr.data?.bill?.status === 'delivered', noUtr.data?.error || '');
+  }
+
+  const changeBillRes = await call('POST', '/bills', {
+    token: S,
+    body: { invoice_no: `INV/TEST/CHANGE-${Date.now()}`, shop_name: 'Change Test Shop', amount: 430 },
+  });
+  const changeBill = changeBillRes.data?.bill;
+  if (changeBill) {
+    const badChange = await call('POST', '/collections', {
+      token: S,
+      body: {
+        bill_id: changeBill.id,
+        entries: [{ mode: 'cash', amount: 430, tendered_amount: 500, change_returned: 70, denominations: [{ denom: 500, count: 2 }] }],
+      },
+    });
+    check('Cash with change returned refuses mismatched counted bundle', badChange.status === 422, badChange.data?.error || '');
+
+    const goodChange = await call('POST', '/collections', {
+      token: S,
+      body: {
+        bill_id: changeBill.id,
+        client_id: `test-change-${Date.now()}`,
+        entries: [{ mode: 'cash', amount: 430, tendered_amount: 500, change_returned: 70, change_mode: 'cash', denominations: [{ denom: 500, count: 1 }] }],
+      },
+    });
+    check('Cash with change returned settles net bill amount',
+      goodChange.status === 201 && goodChange.data?.bill?.status === 'delivered' && Math.abs(goodChange.data?.bill?.balance || 0) < 0.01,
+      goodChange.data?.error || '');
+    const chDetail = (await call('GET', `/bills/${changeBill.id}`, { token: S })).data?.collections?.[0];
+    check('Change return details are persisted on the collection',
+      chDetail && chDetail.amount === 430 && (
+        (chDetail.tendered_amount === 500 && chDetail.change_returned === 70)
+        || /Received ₹500/.test(chDetail.note || '')
+      ),
+      JSON.stringify(chDetail || {}));
+  }
 
   const badCash = await call('POST', '/collections', { token: S, body: { bill_id: bill.id, entries: [{ mode: 'cash', amount, denominations: [{ denom: 500, count: 1 }] }] } });
   check('Cash that does not add up is refused', badCash.status === 422 && /Re-count/.test(badCash.data.error), badCash.data.error);

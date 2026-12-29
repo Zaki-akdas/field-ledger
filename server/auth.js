@@ -188,7 +188,7 @@ export function requireAuth(req, res, next) {
   // requireAuth mounts on every protected router (auth, field, admin, sync,
   // export); the one exemption is POST /api/auth/password itself. (req.path
   // is router-relative, so the exemption keys on the pair.)
-  const rotating = req.baseUrl === '/api/auth' && req.path === '/password';
+  const rotating = req.baseUrl === '/api/auth' && (req.path === '/password' || req.path === '/me');
   if (passwordChangeRequired(req) && !rotating) {
     return res.status(403).json({ error: 'Change your password to continue.', code: 'password_change_required' });
   }

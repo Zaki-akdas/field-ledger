@@ -89,7 +89,28 @@ app.use(resolveUser);
 // Requests share the pool through the transaction-mode pooler, so no request
 // pins a session between requests and concurrency stays healthy.
 app.use((req, res, next) => {
-  requestStore.run({ user: req.user || null, client: null, begin: null, done: false, rollback: false }, () => {
+  requestStore.run({ user: req.user || null, client: null, begin: null, done: false, rollback: false, spSeq: 0 }, () => {
+    const origEnd = res.end.bind(res);
+    res.end = function (...args) {
+      const ctx = requestStore.getStore();
+      if (ctx && !ctx.done && (ctx.client || ctx.begin)) {
+        const forceRollback = ctx.rollback || res.statusCode >= 400;
+        finalizeRequest(forceRollback, { throwOnCommitError: true })
+          .then(() => origEnd(...args))
+          .catch((err) => {
+            console.error('[db] commit failed:', err);
+            if (!res.headersSent) {
+              res.statusCode = 500;
+              res.setHeader('Content-Type', 'application/json');
+              origEnd(JSON.stringify({ error: 'Database commit failed. Please try again.' }));
+            } else {
+              origEnd(...args);
+            }
+          });
+        return res;
+      }
+      return origEnd(...args);
+    };
     res.on('finish', () => { finalizeRequest().catch(() => {}); });
     res.on('close', () => { finalizeRequest(true).catch(() => {}); });
     next();
@@ -120,10 +141,10 @@ app.use('/api/errors', apiLimiter, errorsRouter);
 app.use('/api/auth/login', loginAttemptLimiter);
 app.use('/api/auth/register', loginAttemptLimiter);
 app.use('/api/auth', authRouter);
-app.use('/api', apiLimiter, fieldRouter);
 app.use('/api/admin', apiLimiter, adminRouter);
 app.use('/api/sync', apiLimiter, syncRouter);
 app.use('/api/export', apiLimiter, exportRouter);
+app.use('/api', apiLimiter, fieldRouter);
 
 // ── Attachments — streamed from storage (Supabase Storage or local disk) ──
 // One route for every host: names stay opaque and bytes never live on the

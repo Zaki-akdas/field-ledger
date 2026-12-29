@@ -1,7 +1,7 @@
 /**
  * Write operations — now async for PostgreSQL.
  */
-import { billRow, round2, q1, q, qx, tx } from './db.js';
+import { billRow, round2, q1, q, qx, tx, withSavepoint, hasCollectionChangeCols } from './db.js';
 import { todayISO } from './dates.js';
 import { saveDataUrl } from './attachments.js';
 import { deleteFile } from './storage.js';
@@ -54,7 +54,7 @@ export async function createBill({ payload = {}, user }) {
   }
 
   // Find or create shop
-  let shop = await q1('SELECT * FROM shops WHERE name = $1 AND COALESCE(area, $2) = $2', [shopName, area || '']);
+  let shop = await q1("SELECT * FROM shops WHERE name = $1 AND COALESCE(area, '') = $2", [shopName, area || '']);
   let shopId;
   if (shop) {
     shopId = shop.id;
@@ -177,8 +177,9 @@ export async function editBill({ billId, payload = {}, user }) {
     if (b.amount !== undefined) {
       const amt = round2(Number(b.amount));
       if (!Number.isFinite(amt) || amt <= 0) throw new HttpError(400, 'Enter a bill amount greater than zero.');
-      if (amt < bill.collected_amount) {
-        throw new HttpError(422, `₹${bill.collected_amount.toLocaleString('en-IN')} is already collected against this bill — the new amount cannot be less.`);
+      const minAmount = round2((bill.collected_amount || 0) + (bill.short_amount || 0));
+      if (amt < minAmount) {
+        throw new HttpError(422, `₹${minAmount.toLocaleString('en-IN')} is already accounted for (collected + shortages/returns) on this bill — the new amount cannot be less.`);
       }
       if (amt !== bill.amount) updates.push({ field: 'amount', value: amt });
     }
@@ -289,14 +290,35 @@ export async function recordCollection({ payload = {}, user }) {
     if (amount <= 0) {
       throw new HttpError(400, `${MODE_LABEL[mode]} amount is zero. Enter the amount or remove the row.`);
     }
+    let tenderedAmount = null;
+    let changeReturned = 0;
+    let changeMode = null;
     if (mode === 'cash') {
-      const counted = (e.denominations || []).reduce((a, d) => a + Number(d.denom) * Number(d.count), 0);
-      if (Math.abs(counted - amount) > 0.5) {
-        throw new HttpError(422, `Cash counted (₹${counted.toLocaleString('en-IN')}) doesn't match the cash amount entered (₹${amount.toLocaleString('en-IN')}). Re-count the bundle below.`);
+      const rawChange = e.change_returned == null || e.change_returned === '' ? 0 : money(e.change_returned);
+      if (!Number.isFinite(rawChange) || rawChange < 0) {
+        throw new HttpError(422, 'Change returned cannot be negative.');
       }
-    }
-    if (mode === 'online' && !String(e.ref_no || '').trim()) {
-      throw new HttpError(422, 'Add the UTR or reference number for the online payment.');
+      changeReturned = rawChange;
+      if (changeReturned > 0) {
+        changeMode = e.change_mode === 'online' ? 'online' : 'cash';
+        if (e.change_mode && !['cash', 'online'].includes(String(e.change_mode))) {
+          throw new HttpError(400, 'Invalid change return mode.');
+        }
+        tenderedAmount = e.tendered_amount != null && e.tendered_amount !== ''
+          ? money(e.tendered_amount)
+          : round2(amount + changeReturned);
+        if (Math.abs(tenderedAmount - (amount + changeReturned)) > 0.5) {
+          throw new HttpError(422, `Cash received (₹${tenderedAmount.toLocaleString('en-IN')}) doesn't match collected (₹${amount.toLocaleString('en-IN')}) + change returned (₹${changeReturned.toLocaleString('en-IN')}). Check the amounts below.`);
+        }
+      }
+      const counted = (e.denominations || []).reduce((a, d) => a + Number(d.denom) * Number(d.count), 0);
+      const expectedCount = changeReturned > 0 ? tenderedAmount : amount;
+      if (Math.abs(counted - expectedCount) > 0.5) {
+        const msg = changeReturned > 0
+          ? `Cash counted (₹${counted.toLocaleString('en-IN')}) doesn't match the cash received (₹${expectedCount.toLocaleString('en-IN')} = ₹${amount.toLocaleString('en-IN')} collected + ₹${changeReturned.toLocaleString('en-IN')} change returned). Re-count the bundle below.`
+          : `Cash counted (₹${counted.toLocaleString('en-IN')}) doesn't match the cash amount entered (₹${amount.toLocaleString('en-IN')}). Re-count the bundle below.`;
+        throw new HttpError(422, msg);
+      }
     }
     if (mode === 'cheque' && (!String(e.ref_no || '').trim() || !String(e.bank || '').trim())) {
       throw new HttpError(422, 'Add the cheque number and the bank name.');
@@ -304,7 +326,14 @@ export async function recordCollection({ payload = {}, user }) {
     if (mode === 'credit_note' && !String(e.ref_no || '').trim()) {
       throw new HttpError(422, 'Add the credit note number.');
     }
-    clean.push({ ...e, mode, amount });
+    clean.push({
+      ...e,
+      mode,
+      amount,
+      tendered_amount: tenderedAmount,
+      change_returned: changeReturned,
+      change_mode: changeMode,
+    });
   }
 
   const total = round2(clean.reduce((a, e) => a + e.amount, 0));
@@ -338,27 +367,54 @@ export async function recordCollection({ payload = {}, user }) {
   let inserted = 0;
   try {
     await tx(async (client) => {
+      const canStoreChange = await hasCollectionChangeCols(client);
       for (let i = 0; i < clean.length; i++) {
         const e = clean[i];
+        let noteVal = e.note ? String(e.note).trim() : null;
+        if (!canStoreChange && e.change_returned > 0) {
+          const via = e.change_mode === 'online' ? 'online/UPI' : 'cash';
+          const summary = `Received ₹${e.tendered_amount.toLocaleString('en-IN')} · change returned ₹${e.change_returned.toLocaleString('en-IN')} (${via})`;
+          noteVal = noteVal ? `${summary} · ${noteVal}` : summary;
+        }
         // ON CONFLICT: a concurrent replay of the same offline op may have
         // committed between the check above and this insert — never fail with
         // a duplicate-key 500, skip the already-recorded entry instead.
-        const r = await client.query(
-          `INSERT INTO collections
-            (bill_id, salesman_id, mode, amount, ref_no, bank, cheque_date, note, attachment, collection_date, client_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-           ON CONFLICT (client_id) DO NOTHING RETURNING id`,
-          [
-            bill.id, bill.salesman_id, e.mode, e.amount,
-            e.ref_no ? String(e.ref_no).trim() : null,
-            e.bank ? String(e.bank).trim() : null,
-            e.cheque_date || null,
-            e.note ? String(e.note).trim() : null,
-            attached[i],
-            date,
-            cid ? `${cid}:${e.mode}` : null,
-          ],
-        );
+        const r = canStoreChange
+          ? await client.query(
+            `INSERT INTO collections
+              (bill_id, salesman_id, mode, amount, tendered_amount, change_returned, change_mode, ref_no, bank, cheque_date, note, attachment, collection_date, client_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+             ON CONFLICT (client_id) DO NOTHING RETURNING id`,
+            [
+              bill.id, bill.salesman_id, e.mode, e.amount,
+              e.tendered_amount,
+              e.change_returned || 0,
+              e.change_mode,
+              e.ref_no ? String(e.ref_no).trim() : null,
+              e.bank ? String(e.bank).trim() : null,
+              e.cheque_date || null,
+              noteVal,
+              attached[i],
+              date,
+              cid ? `${cid}:${e.mode}:${i}` : null,
+            ],
+          )
+          : await client.query(
+            `INSERT INTO collections
+              (bill_id, salesman_id, mode, amount, ref_no, bank, cheque_date, note, attachment, collection_date, client_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+             ON CONFLICT (client_id) DO NOTHING RETURNING id`,
+            [
+              bill.id, bill.salesman_id, e.mode, e.amount,
+              e.ref_no ? String(e.ref_no).trim() : null,
+              e.bank ? String(e.bank).trim() : null,
+              e.cheque_date || null,
+              noteVal,
+              attached[i],
+              date,
+              cid ? `${cid}:${e.mode}:${i}` : null,
+            ],
+          );
         if (!r.rows[0]) continue;
         inserted += 1;
         if (e.mode === 'cash') {
@@ -555,7 +611,7 @@ export async function deleteBills({ ids, user, reason }) {
   const skipped = [];
   for (const id of idList) {
     try {
-      await deleteBill({ billId: id, user, reason });
+      await withSavepoint(() => deleteBill({ billId: id, user, reason }));
       deleted.push(id);
     } catch (err) {
       skipped.push({ id, reason: err.message });
@@ -607,7 +663,7 @@ export async function deleteSalesmen({ ids, user, reason }) {
   const skipped = [];
   for (const id of idList) {
     try {
-      await deleteSalesman({ salesmanId: id, user, reason });
+      await withSavepoint(() => deleteSalesman({ salesmanId: id, user, reason }));
       deleted.push(id);
     } catch (err) {
       skipped.push({ id, reason: err.message });
@@ -648,7 +704,7 @@ export async function deleteShops({ ids, user, reason }) {
   const skipped = [];
   for (const id of idList) {
     try {
-      await deleteShop({ shopId: id, user, reason });
+      await withSavepoint(() => deleteShop({ shopId: id, user, reason }));
       deleted.push(id);
     } catch (err) {
       skipped.push({ id, reason: err.message });

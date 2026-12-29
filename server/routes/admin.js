@@ -13,6 +13,14 @@ router.use(requireAuth, requireRole('admin'));
 
 const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 
+const istTimeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+function istHHMM(utcTs) {
+  if (!utcTs) return null;
+  const iso = String(utcTs).trim().replace(' ', 'T');
+  const d = new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(d.getTime()) ? String(utcTs).slice(11, 16) : istTimeFmt.format(d);
+}
+
 function rangeOf(req) {
   return {
     from: req.query.from || isoDaysAgo(6),
@@ -44,8 +52,8 @@ async function salesmanRows({ from, to, salesmanId }) {
       cancelled_amount: r.cancelled_amount,
       short_amount: r.short_amount,
       by_mode: r.by_mode,
-      day_started: session?.started_at ? String(session.started_at).slice(11, 16) : null,
-      day_ended: session?.ended_at ? String(session.ended_at).slice(11, 16) : null,
+      day_started: istHHMM(session?.started_at),
+      day_ended: istHHMM(session?.ended_at),
       last_activity: lastCol?.t || null,
     };
   }));
@@ -102,9 +110,9 @@ router.get('/salesmen/:id', async (req, res, next) => {
         COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
         COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount,
         CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
-             WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) <= 0 THEN 'pending'
              WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) >= b.amount
                   - COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0) - 0.5 THEN 'delivered'
+             WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) <= 0 THEN 'pending'
              ELSE 'partial' END AS status
       FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
       WHERE b.salesman_id = $1 AND b.bill_date BETWEEN $2 AND $3
@@ -259,9 +267,9 @@ router.get('/bills', async (req, res, next) => {
         COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0)::float8 AS collected_amount,
         COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)::float8 AS short_amount,
         CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
-             WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) <= 0 THEN 'pending'
              WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) >= b.amount
                   - COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0) - 0.5 THEN 'delivered'
+             WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections c WHERE c.bill_id = b.id),0) <= 0 THEN 'pending'
              ELSE 'partial' END AS status
       FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
       WHERE b.bill_date BETWEEN $1 AND $2 ${where}
@@ -614,7 +622,7 @@ const csvCell = (v) => {
  * wipe. Password hashes are stripped from the users table for safety.
  */
 const BACKUP_TABLES = [
-  'users', 'shops', 'products', 'bills', 'collections', 'cash_denominations',
+  'users', 'shops', 'products', 'bills', 'bill_items', 'collections', 'cash_denominations',
   'bank_matches', 'short_items', 'cancellations', 'bill_edits', 'day_sessions',
 ];
 
@@ -678,6 +686,9 @@ router.post('/factory-reset', async (req, res, next) => {
     // Unlink non-wiped logs referencing salesmen so FK constraints don't block deletion,
     // then delete salesman accounts (keep admins) and advance the user ID sequence.
     await q(`UPDATE error_reports SET user_id = NULL WHERE user_id IN (SELECT id FROM users WHERE role = 'salesman')`);
+    await q(`UPDATE trash SET deleted_by = NULL WHERE deleted_by IN (SELECT id FROM users WHERE role = 'salesman')`);
+    await q(`UPDATE trash SET purged_by = NULL WHERE purged_by IN (SELECT id FROM users WHERE role = 'salesman')`);
+    await q(`UPDATE audit_log SET actor_id = NULL WHERE actor_id IN (SELECT id FROM users WHERE role = 'salesman')`);
     await q(`DELETE FROM users WHERE role = 'salesman'`);
     await q(`SELECT setval('users_id_seq', COALESCE((SELECT MAX(id) FROM users), 0) + 1, false)`);
 

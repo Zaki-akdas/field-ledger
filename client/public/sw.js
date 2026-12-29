@@ -179,14 +179,19 @@ async function notifyOutcome(synced, failed) {
     ? failed[0].error
     : 'All entries made without signal reached the office.';
 
-  await self.registration.showNotification(title, {
-    body,
-    tag: 'field-ledger-sync', // collapse repeated syncs into one notification
-    renotify: true,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
-    data: { url: '/field/me' },
-  });
+  if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return;
+  try {
+    await self.registration.showNotification(title, {
+      body,
+      tag: 'field-ledger-sync', // collapse repeated syncs into one notification
+      renotify: true,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      data: { url: '/field/me' },
+    });
+  } catch {
+    // Notification denied or unsupported — sync already succeeded.
+  }
 }
 
 self.addEventListener('notificationclick', (event) => {

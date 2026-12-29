@@ -36,7 +36,9 @@ router.get('/bills', handle(async (req, res) => {
 }));
 
 router.get('/bills/:id', handle(async (req, res) => {
-  const bill = await billRow(Number(req.params.id));
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Bill not found.' });
+  const bill = await billRow(id);
   if (!bill) return res.status(404).json({ error: 'Bill not found.' });
   if (req.user.role !== 'admin' && bill.salesman_id !== req.user.id) {
     return res.status(403).json({ error: 'This bill is not on your route.' });
@@ -60,7 +62,9 @@ router.get('/bills/:id', handle(async (req, res) => {
 // the mutation); every changed field is recorded in the bill_edits audit
 // trail, and the bills UPDATE trigger pushes the change to every open screen.
 router.patch('/bills/:id', handle(async (req, res) => {
-  const out = await editBill({ billId: Number(req.params.id), payload: req.body, user: req.user });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Bill not found.' });
+  const out = await editBill({ billId: id, payload: req.body, user: req.user });
   res.json(out);
 }));
 
@@ -346,8 +350,10 @@ router.get('/salesmen', requireRole('admin'), handle(async (req, res) => {
 // (correct under RLS and owner connections alike); admins see every shop.
 // Shops with no settled bills return a null pattern.
 router.get('/shops/:id/payment-pattern', handle(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Shop not found.' });
   const scope = req.user.role === 'admin' ? null : req.user.id;
-  const rows = await qx('SELECT * FROM app_shop_payment_pattern($1, $2)', [Number(req.params.id), scope]);
+  const rows = await qx('SELECT * FROM app_shop_payment_pattern($1, $2)', [id, scope]);
   const r = rows.rows[0] || null;
   res.json({ pattern: r ? {
     bills_settled: Number(r.bills_settled),

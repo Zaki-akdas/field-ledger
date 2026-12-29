@@ -101,11 +101,11 @@ async function ensureRequestClient(user = null) {
 }
 
 /**
- * Finish the request transaction. Called by the request middleware when the
- * response finishes (commit) or is aborted / errored (rollback). Standalone
- * transactions (outside a request scope) are unaffected.
+ * Finish the request transaction. Called before the response flushes (commit)
+ * or on error / dropped connection (rollback). Standalone transactions
+ * (outside a request scope) are unaffected.
  */
-export async function finalizeRequest(forceRollback = false) {
+export async function finalizeRequest(forceRollback = false, { throwOnCommitError = false } = {}) {
   const ctx = requestStore.getStore();
   if (!ctx || ctx.done) return;
   ctx.done = true;
@@ -115,12 +115,36 @@ export async function finalizeRequest(forceRollback = false) {
   const client = ctx.client;
   ctx.client = null;
   if (!client) return;
+  const shouldRollback = forceRollback || ctx.rollback;
   try {
-    await client.query(forceRollback || ctx.rollback ? 'ROLLBACK' : 'COMMIT');
-  } catch {
+    await client.query(shouldRollback ? 'ROLLBACK' : 'COMMIT');
+  } catch (err) {
     try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+    if (!shouldRollback && throwOnCommitError) throw err;
   } finally {
     client.release();
+  }
+}
+
+/**
+ * Isolate a single operation inside a request-scoped transaction using a
+ * PostgreSQL SAVEPOINT so a failed op (e.g. unique-key error) rolls back only
+ * itself without poisoning the rest of the batch (25P02).
+ */
+export async function withSavepoint(fn) {
+  const ctx = requestStore.getStore();
+  if (!ctx || ctx.done) return fn();
+  const client = await ensureRequestClient();
+  if (!client) return fn();
+  const sp = `sp_${ctx.spSeq = (ctx.spSeq || 0) + 1}`;
+  await client.query(`SAVEPOINT ${sp}`);
+  try {
+    const out = await fn();
+    await client.query(`RELEASE SAVEPOINT ${sp}`);
+    return out;
+  } catch (err) {
+    try { await client.query(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* connection gone */ }
+    throw err;
   }
 }
 
@@ -220,11 +244,11 @@ export async function billRows({ from, to, salesmanId } = {}) {
       COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount,
       (SELECT COUNT(*)::int FROM short_items si WHERE si.bill_id = b.id) AS short_count,
       CASE WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
-           WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id),0) <= 0 THEN 'pending'
            WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id),0)
                 >= b.amount
                 - COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id),0)
                 - 0.5 THEN 'delivered'
+           WHEN COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id),0) <= 0 THEN 'pending'
            ELSE 'partial' END AS status
     FROM bills b
     JOIN shops s ON s.id = b.shop_id
@@ -244,7 +268,8 @@ export async function billRow(id) {
       u.name AS salesman_name, u.code AS salesman_code,
       COALESCE((SELECT SUM(amount::numeric) FROM cancellations c WHERE c.bill_id = b.id), 0)::float8 AS cancelled_amount,
       COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id), 0)::float8 AS short_amount,
-      COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount
+      COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount,
+      (SELECT COUNT(*)::int FROM short_items si WHERE si.bill_id = b.id) AS short_count
     FROM bills b
     JOIN shops s ON s.id = b.shop_id
     JOIN users u ON u.id = b.salesman_id
@@ -269,8 +294,8 @@ function mapBill(r) {
 function derivedStatus(r) {
   if (r.cancelled_at) return 'cancelled';
   const expected = r.amount - r.short_amount;
-  if (r.collected_amount <= 0) return 'pending';
-  return r.collected_amount >= expected - 0.5 ? 'delivered' : 'partial';
+  if (r.collected_amount >= expected - 0.5) return 'delivered';
+  return r.collected_amount <= 0 ? 'pending' : 'partial';
 }
 
 /**
@@ -325,6 +350,20 @@ export async function reconcile({ from, to, salesmanId } = {}) {
   };
 }
 
+/** True once collections has the change-return columns (migrated via schema.sql). */
+export async function hasCollectionChangeCols(client = null) {
+  const row = await q1(
+    `SELECT COUNT(*)::int AS n
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'collections'
+       AND column_name IN ('tendered_amount', 'change_returned', 'change_mode')`,
+    [],
+    client,
+  );
+  return row?.n === 3;
+}
+
 /** Cash denomination roll-up, filtered by collection date (bank-deposit view). */
 export async function cashRollup({ from, to, salesmanId } = {}) {
   const where = [];
@@ -339,6 +378,21 @@ export async function cashRollup({ from, to, salesmanId } = {}) {
     FROM cash_denominations cd
     JOIN collections co ON co.id = cd.collection_id
     ${w} GROUP BY cd.denom ORDER BY cd.denom DESC`, params);
-  const total = rows.reduce((a, r) => a + r.denom * r.count, 0);
-  return { rows: rows.map(r => ({ denom: r.denom, count: r.count, amount: r.denom * r.count })), total };
+  const grossTotal = rows.reduce((a, r) => a + r.denom * r.count, 0);
+  let changeReturned = 0;
+  if (await hasCollectionChangeCols()) {
+    const chWhere = [...where, `co.mode = 'cash'`, `COALESCE(co.change_mode, 'cash') = 'cash'`];
+    const chRow = await q1(`
+      SELECT COALESCE(SUM(COALESCE(co.change_returned, 0)::numeric), 0)::float8 AS change_returned
+      FROM collections co
+      WHERE ${chWhere.join(' AND ')}`, params);
+    changeReturned = round2(chRow?.change_returned || 0);
+  }
+  const total = round2(grossTotal - changeReturned);
+  return {
+    rows: rows.map(r => ({ denom: r.denom, count: r.count, amount: r.denom * r.count })),
+    gross_total: round2(grossTotal),
+    change_returned: changeReturned,
+    total,
+  };
 }

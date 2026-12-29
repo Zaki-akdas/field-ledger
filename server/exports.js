@@ -118,7 +118,7 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
       const cancelled = b.cancelled_at ? b.amount : 0;
       const expected = b.cancelled_at ? 0 : round2(b.amount - b.short_amount);
       const collected = round2(b.collected_amount);
-      const status = b.cancelled_at ? 'Cancelled' : collected <= 0 ? 'Pending' : collected >= expected - 0.5 ? 'Delivered' : 'Part collected';
+      const status = b.cancelled_at ? 'Cancelled' : collected >= expected - 0.5 ? 'Delivered' : collected <= 0 ? 'Pending' : 'Part collected';
       sheet.addRow([b.invoice_no, b.bill_date, b.shop_name, b.shop_area, `${b.salesman_code} · ${b.salesman_name}`,
         b.amount, b.short_amount, cancelled, expected, collected, round2(expected - collected), status]);
     }

@@ -88,6 +88,9 @@ CREATE TABLE IF NOT EXISTS collections (
   salesman_id INTEGER NOT NULL REFERENCES users(id),
   mode TEXT NOT NULL CHECK (mode IN ('cash','online','cheque','credit_note','cash_discount')),
   amount NUMERIC(12,2) NOT NULL,
+  tendered_amount NUMERIC(12,2),
+  change_returned NUMERIC(12,2) NOT NULL DEFAULT 0,
+  change_mode TEXT CHECK (change_mode IS NULL OR change_mode IN ('cash','online')),
   ref_no TEXT,
   bank TEXT,
   cheque_date TEXT,
@@ -97,6 +100,10 @@ CREATE TABLE IF NOT EXISTS collections (
   client_id TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
 );
+
+ALTER TABLE collections ADD COLUMN IF NOT EXISTS tendered_amount NUMERIC(12,2);
+ALTER TABLE collections ADD COLUMN IF NOT EXISTS change_returned NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE collections ADD COLUMN IF NOT EXISTS change_mode TEXT;
 
 -- Pre-existing databases: widen collections.mode CHECK to allow cash_discount (CD).
 DO $$

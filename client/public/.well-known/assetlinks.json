@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.field_ledger_theta.twa",
+      "sha256_cert_fingerprints": [
+        "72:F0:A0:CF:3B:2B:6E:55:25:63:82:51:E3:E1:FF:33:8A:75:7F:CA:F2:2D:39:58:06:43:11:80:6C:91:12:52"
+      ]
+    }
+  }
+]

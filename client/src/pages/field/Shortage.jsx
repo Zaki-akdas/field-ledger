@@ -168,6 +168,8 @@ export default function Shortage({ mode = 'shortage' }) {
                   }}
                   orderItems={orderItems}
                   catalog={products.data?.products || []}
+                  loading={products.loading}
+                  error={products.error}
                   placeholder={t('Start typing 2–3 letters (e.g. aloo bhujia)')}
                 />
                 {(() => {

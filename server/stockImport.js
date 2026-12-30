@@ -368,44 +368,111 @@ export async function importStockCsv({ filePath, filename = 'stock.csv' }) {
 
   let productsSynced = 0;
   await tx(async (client) => {
+    // Preload existing products once so sync runs in a handful of batched
+    // queries instead of 2N round-trips (critical for remote Postgres / Vercel timeouts).
+    const existingRows = (await client.query('SELECT id, name, erp_id FROM products')).rows;
+    const byErp = new Map();
+    const byName = new Map();
+    const ownerByName = new Map();
+    for (const r of existingRows) {
+      if (r.erp_id) byErp.set(r.erp_id, r);
+      if (r.name) {
+        byName.set(r.name, r);
+        ownerByName.set(r.name, r.id);
+      }
+    }
+
+    const toInsert = [];
+    const toUpdate = [];
     for (const p of productsToSync) {
-      // Match existing product by erp_id first, else by exact name.
-      const byErp = await client.query('SELECT id FROM products WHERE erp_id = $1', [p.erp_id]);
-      if (byErp.rows[0]) {
-        await client.query(
-          `UPDATE products
-           SET name = CASE WHEN EXISTS (SELECT 1 FROM products p2 WHERE p2.name = $2 AND p2.id <> $1) THEN name ELSE $2 END,
-               default_rate = CASE WHEN $3::real > 0 THEN $3::real ELSE default_rate END,
-               category = $4,
-               pcs_per_box = $5,
-               mrp = $6,
-               active = $7
-           WHERE id = $1`,
-          [byErp.rows[0].id, p.name, p.default_rate, p.category, p.pcs_per_box, p.mrp, p.has_live ? 1 : p.active],
-        );
+      const activeVal = p.has_live ? 1 : p.active;
+      const matchErp = byErp.get(p.erp_id);
+      if (matchErp) {
+        const nameOwner = ownerByName.get(p.name);
+        const nextName = nameOwner && nameOwner !== matchErp.id ? matchErp.name : p.name;
+        if (nextName !== matchErp.name) {
+          ownerByName.delete(matchErp.name);
+          ownerByName.set(nextName, matchErp.id);
+          matchErp.name = nextName;
+        }
+        toUpdate.push({
+          id: matchErp.id,
+          name: nextName,
+          erp_id: p.erp_id,
+          default_rate: p.default_rate,
+          category: p.category,
+          pcs_per_box: p.pcs_per_box,
+          mrp: p.mrp,
+          active: activeVal,
+        });
       } else {
-        const byName = await client.query('SELECT id FROM products WHERE name = $1', [p.name]);
-        if (byName.rows[0]) {
-          await client.query(
-            `UPDATE products
-             SET erp_id = $2,
-                 default_rate = CASE WHEN $3::real > 0 THEN $3::real ELSE default_rate END,
-                 category = $4,
-                 pcs_per_box = $5,
-                 mrp = $6,
-                 active = $7
-             WHERE id = $1`,
-            [byName.rows[0].id, p.erp_id, p.default_rate, p.category, p.pcs_per_box, p.mrp, p.has_live ? 1 : p.active],
-          );
+        const matchName = byName.get(p.name);
+        if (matchName) {
+          matchName.erp_id = p.erp_id;
+          byErp.set(p.erp_id, matchName);
+          toUpdate.push({
+            id: matchName.id,
+            name: matchName.name,
+            erp_id: p.erp_id,
+            default_rate: p.default_rate,
+            category: p.category,
+            pcs_per_box: p.pcs_per_box,
+            mrp: p.mrp,
+            active: activeVal,
+          });
         } else {
-          await client.query(
-            `INSERT INTO products (name, default_rate, erp_id, category, pcs_per_box, mrp, active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [p.name, p.default_rate, p.erp_id, p.category, p.pcs_per_box, p.mrp, p.has_live ? 1 : p.active],
-          );
+          toInsert.push({
+            name: p.name,
+            default_rate: p.default_rate,
+            erp_id: p.erp_id,
+            category: p.category,
+            pcs_per_box: p.pcs_per_box,
+            mrp: p.mrp,
+            active: activeVal,
+          });
         }
       }
       productsSynced += 1;
+    }
+
+    const P_CHUNK = 150;
+    for (let i = 0; i < toUpdate.length; i += P_CHUNK) {
+      const slice = toUpdate.slice(i, i + P_CHUNK);
+      const vals = [];
+      const placeholders = slice.map((u, idx) => {
+        const o = idx * 8;
+        vals.push(u.id, u.name, u.erp_id, u.default_rate, u.category, u.pcs_per_box, u.mrp, u.active);
+        return `($${o + 1}::int, $${o + 2}::text, $${o + 3}::text, $${o + 4}::real, $${o + 5}::text, $${o + 6}::int, $${o + 7}::real, $${o + 8}::int)`;
+      });
+      await client.query(
+        `UPDATE products p
+         SET name = v.name,
+             erp_id = v.erp_id,
+             default_rate = CASE WHEN v.default_rate > 0 THEN v.default_rate ELSE p.default_rate END,
+             category = v.category,
+             pcs_per_box = v.pcs_per_box,
+             mrp = v.mrp,
+             active = v.active
+         FROM (VALUES ${placeholders.join(',')})
+           AS v(id, name, erp_id, default_rate, category, pcs_per_box, mrp, active)
+         WHERE p.id = v.id`,
+        vals,
+      );
+    }
+
+    for (let i = 0; i < toInsert.length; i += P_CHUNK) {
+      const slice = toInsert.slice(i, i + P_CHUNK);
+      const vals = [];
+      const placeholders = slice.map((p, idx) => {
+        const o = idx * 7;
+        vals.push(p.name, p.default_rate, p.erp_id, p.category, p.pcs_per_box, p.mrp, p.active);
+        return `($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7})`;
+      });
+      await client.query(
+        `INSERT INTO products (name, default_rate, erp_id, category, pcs_per_box, mrp, active)
+         VALUES ${placeholders.join(',')}`,
+        vals,
+      );
     }
 
     // Replace snapshot atomically so old cleared batches never linger.

@@ -15,6 +15,8 @@ export default function ProductAutocomplete({
   onSelect,
   orderItems = [],
   catalog = [],
+  loading = false,
+  error = null,
   placeholder,
 }) {
   const { t } = useI18n();
@@ -22,12 +24,8 @@ export default function ProductAutocomplete({
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef(null);
 
-  const suggestions = useMemo(() => {
-    const q = String(value || '').trim().toLowerCase();
-    if (q.length < 2) return [];
-    const tokens = q.split(/\s+/).filter(Boolean);
-
-    const pool = [];
+  const pool = useMemo(() => {
+    const list = [];
     const seen = new Set();
 
     for (const it of orderItems) {
@@ -39,7 +37,7 @@ export default function ProductAutocomplete({
       const qty = Number(it.qty) || 0;
       const amt = Number(it.amount) || 0;
       const rate = qty > 0 && amt > 0 ? Math.round((amt / qty) * 100) / 100 : Number(it.unit_price) || 0;
-      pool.push({
+      list.push({
         key: `ord-${it.id}`,
         name,
         rate,
@@ -60,7 +58,7 @@ export default function ProductAutocomplete({
       const key = name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      pool.push({
+      list.push({
         key: `cat-${p.id}`,
         name,
         rate: Number(p.default_rate) || 0,
@@ -75,25 +73,43 @@ export default function ProductAutocomplete({
       });
     }
 
+    return list;
+  }, [orderItems, catalog]);
+
+  const suggestions = useMemo(() => {
+    const q = String(value || '').trim().toLowerCase();
+    if (q.length < 2) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+
     const scored = [];
     for (const item of pool) {
       const hay = `${item.name} ${item.category || ''} ${item.erp_id || ''}`.toLowerCase();
-      if (!tokens.every((tok) => hay.includes(tok))) continue;
+      const flatHay = hay.replace(/[^a-z0-9\s]/g, ' ');
+      const compactHay = hay.replace(/[^a-z0-9]/g, '');
+      const matched = tokens.every((tok) => {
+        if (hay.includes(tok) || flatHay.includes(tok)) return true;
+        const cleanTok = tok.replace(/[^a-z0-9]/g, '');
+        return cleanTok.length >= 2 && compactHay.includes(cleanTok);
+      });
+      if (!matched) continue;
       const nLower = item.name.toLowerCase();
       let score = 0;
       if (item.on_bill) score += 100;
       if (nLower.startsWith(q)) score += 60;
       else if (tokens.every((tok) => nLower.includes(tok))) score += 30;
-      if (tokens.some((tok) => nLower.split(/\s+/).some((w) => w.startsWith(tok)))) score += 20;
+      if (tokens.some((tok) => nLower.split(/[\s.\-_/]+/).some((w) => w.startsWith(tok)))) score += 20;
       if ((item.live_pcs || 0) > 0) score += 10;
       scored.push({ item, score });
     }
 
     scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
     return scored.slice(0, 10).map((s) => s.item);
-  }, [value, orderItems, catalog]);
+  }, [value, pool]);
 
-  const showMenu = open && String(value || '').trim().length >= 2 && suggestions.length > 0;
+  const trimmedQuery = String(value || '').trim();
+  const hasQuery = trimmedQuery.length >= 2;
+  const showMenu = open && hasQuery && suggestions.length > 0;
+  const showEmpty = open && hasQuery && suggestions.length === 0;
 
   const choose = (item) => {
     setOpen(false);
@@ -102,6 +118,11 @@ export default function ProductAutocomplete({
   };
 
   const onKeyDown = (e) => {
+    if (!showMenu && !showEmpty) return;
+    if (e.key === 'Escape') {
+      setOpen(false);
+      return;
+    }
     if (!showMenu) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -112,8 +133,6 @@ export default function ProductAutocomplete({
     } else if (e.key === 'Enter' && suggestions[activeIdx]) {
       e.preventDefault();
       choose(suggestions[activeIdx]);
-    } else if (e.key === 'Escape') {
-      setOpen(false);
     }
   };
 
@@ -188,6 +207,18 @@ export default function ProductAutocomplete({
             );
           })}
         </ul>
+      )}
+
+      {showEmpty && (
+        <div className="absolute inset-x-0 top-full z-40 mt-1 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-[12.5px] text-ink-soft shadow-raise">
+          {loading && pool.length === 0
+            ? t('Loading product catalog…')
+            : error && pool.length === 0
+              ? t('Could not load catalog — you can still type the product name.')
+              : pool.length === 0
+                ? t('No products in catalog yet — ask Admin to upload the stock CSV.')
+                : t('No matching products for “{q}”', { q: trimmedQuery })}
+        </div>
       )}
     </div>
   );

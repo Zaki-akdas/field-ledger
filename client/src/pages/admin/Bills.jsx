@@ -264,6 +264,7 @@ export default function Bills() {
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 <span className="num">{b.invoice_no}</span>
                 {b.is_extra && <Pill tone="ink">{t('Extra')}</Pill>}
+                {b.is_crd && <Pill tone="attention">{t('CRD')}</Pill>}
               </span>
             ), null, 'top'),
             col('Status', (b) => <Pill tone={TONE[b.status]}>{t(STATUS_LABEL[b.status])}</Pill>, null, 'mid'),

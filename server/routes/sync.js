@@ -5,6 +5,9 @@ import { Router } from 'express';
 import { requireAuth } from '../auth.js';
 import { withSavepoint } from '../db.js';
 import { SYNC_TYPES, HttpError } from '../mutations.js';
+import { markBillCrd } from '../crd.js';
+
+const ALL_SYNC_TYPES = { ...SYNC_TYPES, 'bill-crd': markBillCrd };
 
 export const router = Router();
 router.use(requireAuth);
@@ -16,7 +19,7 @@ router.post('/', async (req, res, next) => {
 
     const results = [];
     for (const op of ops) {
-      const fn = SYNC_TYPES[op?.type];
+      const fn = ALL_SYNC_TYPES[op?.type];
       if (!fn) {
         results.push({ id: op?.id, ok: false, error: `Unknown entry type "${op?.type}".` });
         continue;

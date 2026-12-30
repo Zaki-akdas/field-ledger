@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApi, useTitle, fileToCompressedDataUrl, newId } from '../../lib/hooks.js';
 import { useSync, useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
-import { money } from '../../lib/format.js';
+import { money, shiftISO, todayISO } from '../../lib/format.js';
 import { originOf } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import DenomGrid, { decompose, totalOf } from '../../components/DenomGrid.jsx';
@@ -19,6 +19,7 @@ const MODES = [
   { key: 'cheque', label: 'Cheque' },
   { key: 'credit_note', label: 'Credit note' },
   { key: 'cash_discount', label: 'Cash discount (CD)' },
+  { key: 'crd', label: 'CRD (Credit)' },
 ];
 
 const CD_PCTS = [1, 2, 3, 5];
@@ -59,6 +60,7 @@ export default function Collect() {
   const [cheque, setCheque] = useState({ amount: '', ref_no: '', bank: '', cheque_date: '', file: null });
   const [credit, setCredit] = useState({ amount: '', ref_no: '', note: '' });
   const [cd, setCd] = useState({ amount: '', note: '' });
+  const [crd, setCrd] = useState({ due_date: shiftISO(todayISO(), 7), note: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [ratio, setRatio] = useState(null);        // cash % of the split — null = untouched
@@ -113,6 +115,7 @@ export default function Collect() {
   const hasCheque = modes.includes('cheque');
   const hasCredit = modes.includes('credit_note');
   const hasCd = modes.includes('cash_discount');
+  const hasCrd = modes.includes('crd');
 
   const cashReceived = useMemo(() => (hasCash ? totalOf(counts) : 0), [hasCash, counts]);
   const changeAmt = hasCash ? Math.max(0, round2(Number(change.amount) || 0)) : 0;
@@ -184,6 +187,8 @@ export default function Collect() {
     setChangeOpen(false);
   };
 
+  const crdBalance = hasCrd ? Math.max(0, round2(outstanding - total)) : 0;
+
   const validate = () => {
     if (hasCash && change.amount !== '' && Number(change.amount) < 0) {
       return t('Change returned cannot be negative.');
@@ -194,7 +199,8 @@ export default function Collect() {
     if (hasCash && changeAmt > 0 && changeAmt >= cashReceived) {
       return t('Change returned must be less than the cash received.');
     }
-    if (total <= 0) return t('Enter an amount in at least one mode before saving.');
+    if (total <= 0 && !hasCrd) return t('Enter an amount in at least one mode before saving.');
+    if (hasCrd && total <= 0 && outstanding <= 0) return t('This bill has no balance left to mark as CRD.');
     if (total > outstanding + 1) return t('You’ve entered ₹{entered} but only ₹{outstanding} is outstanding on this bill.', { entered: money(total), outstanding: money(outstanding) });
     if (modes.includes('cheque') && (Number(cheque.amount) || 0) > 0 && (!cheque.ref_no.trim() || !cheque.bank)) return t('Add the cheque number and the bank name.');
     if (modes.includes('credit_note') && (Number(credit.amount) || 0) > 0 && !credit.ref_no.trim()) return t('Add the credit note number.');
@@ -240,15 +246,38 @@ export default function Collect() {
         entries.push({ mode: 'cash_discount', amount: Number(cd.amount), note: cd.note.trim() || 'Cash discount (CD)' });
       }
 
-      const payload = { bill_id: Number(id), entries, client_id: newId() };
-      const result = await save({
-        type: 'collection',
-        payload,
-        label: `Collection · ${bill?.invoice_no} · ₹${money(total)}`,
-      });
+      let queuedAny = false;
+      if (entries.length > 0) {
+        const payload = { bill_id: Number(id), entries, client_id: newId() };
+        const result = await save({
+          type: 'collection',
+          payload,
+          label: `Collection · ${bill?.invoice_no} · ₹${money(total)}`,
+        });
+        if (result.queued) queuedAny = true;
+      }
 
-      if (result.queued) {
-        push(t('No signal — collection saved on this phone. It will sync on its own.'), 'success');
+      if (hasCrd) {
+        const crdResult = await save({
+          type: 'bill-crd',
+          payload: {
+            bill_id: Number(id),
+            crd_amount: crdBalance > 0 ? crdBalance : outstanding,
+            due_date: crd.due_date || null,
+            note: crd.note.trim() || null,
+            client_id: newId(),
+          },
+          label: `CRD · ${bill?.invoice_no} · ₹${money(crdBalance > 0 ? crdBalance : outstanding)}`,
+        });
+        if (crdResult.queued) queuedAny = true;
+      }
+
+      if (queuedAny) {
+        push(t(hasCrd && entries.length === 0 ? 'No signal — CRD bill saved on this phone.' : 'No signal — collection saved on this phone. It will sync on its own.'), 'success');
+      } else if (hasCrd && entries.length === 0) {
+        push(t('Marked CRD — ₹{amount} on credit for {invoice}.', { amount: money(crdBalance > 0 ? crdBalance : outstanding), invoice: bill?.invoice_no }), 'success');
+      } else if (hasCrd) {
+        push(t('Saved ₹{amount} + ₹{crd} marked CRD against {invoice}.', { amount: money(total), crd: money(crdBalance), invoice: bill?.invoice_no }), 'success');
       } else {
         push(t('Collection saved — ₹{amount} against {invoice}.', { amount: money(total), invoice: bill?.invoice_no }), 'success');
       }
@@ -610,6 +639,48 @@ export default function Collect() {
         </Card>
       )}
 
+      {modes.includes('crd') && (
+        <Card className="mt-4 p-4 space-y-3 border-attention/35">
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <p className="text-[13px] font-semibold uppercase tracking-wider text-attention-deep">{t('CRD (Credit bill)')}</p>
+              <p className="text-[12px] text-ink-faint">{t('Leave remaining balance on credit — tracked separately in CRD bills report.')}</p>
+            </div>
+            <p className="num text-[20px] leading-none font-semibold text-attention">₹{money(crdBalance)}</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[7, 15, 30].map((d) => {
+              const targetDate = shiftISO(todayISO(), d);
+              const active = crd.due_date === targetDate;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setCrd((c) => ({ ...c, due_date: targetDate }))}
+                  className={cx(
+                    'num h-8 rounded-full border px-3 text-[12px] font-medium transition-colors',
+                    active ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-ink-soft hover:border-line-strong',
+                  )}
+                >
+                  +{d} {t('days')}
+                </button>
+              );
+            })}
+          </div>
+          <Field label={t('CRD due date')}>
+            <Input type="date" mono value={crd.due_date} onChange={(e) => setCrd((c) => ({ ...c, due_date: e.target.value }))} />
+          </Field>
+          <Field label={t('Credit note / promise (optional)')}>
+            <Input
+              value={crd.note}
+              onChange={(e) => setCrd((c) => ({ ...c, note: e.target.value }))}
+              placeholder={t('e.g. Will pay next Tuesday')}
+              maxLength={200}
+            />
+          </Field>
+        </Card>
+      )}
+
       <ErrorNote className="mt-4">{error}</ErrorNote>
 
       {/* Sticky total + the one action that matters. Sits just above the
@@ -629,13 +700,30 @@ export default function Collect() {
               {t('Cash received ₹{received} − Change ₹{change}', { received: money(cashReceived), change: money(changeAmt) })}
             </p>
           )}
-          {total > 0 && shortfall > 1 && (
+          {total > 0 && shortfall > 1 && !hasCrd && (
             <p className="mb-2 text-[12.5px] text-attention">
               {t('₹{amount} will stay outstanding on this bill.', { amount: money(shortfall) })}
             </p>
           )}
-          <Btn variant="settled" size="lg" block disabled={busy || total <= 0} onClick={submit}>
-            {busy ? t('Saving…') : t('Save collection · ₹{amount}', { amount: money(total) })}
+          {hasCrd && crdBalance > 0.5 && (
+            <p className="mb-2 text-[12.5px] text-attention-deep">
+              {t('₹{amount} will be saved under CRD bills (due {date}).', { amount: money(crdBalance), date: crd.due_date || '—' })}
+            </p>
+          )}
+          <Btn
+            variant={hasCrd && total <= 0 ? 'primary' : 'settled'}
+            size="lg"
+            block
+            disabled={busy || (total <= 0 && !hasCrd)}
+            onClick={submit}
+          >
+            {busy
+              ? t('Saving…')
+              : hasCrd && total <= 0
+                ? t('Mark CRD · ₹{amount}', { amount: money(crdBalance > 0 ? crdBalance : outstanding) })
+                : hasCrd && crdBalance > 0.5
+                  ? t('Save ₹{paid} + CRD ₹{crd}', { paid: money(total), crd: money(crdBalance) })
+                  : t('Save collection · ₹{amount}', { amount: money(total) })}
           </Btn>
         </div>
       </div>

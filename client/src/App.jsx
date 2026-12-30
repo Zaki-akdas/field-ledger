@@ -18,6 +18,7 @@ const Shortage = lazy(() => import('./pages/field/Shortage.jsx'));
 const FieldUpload = lazy(() => import('./pages/field/Upload.jsx'));
 const Me = lazy(() => import('./pages/field/Me.jsx'));
 const EndDay = lazy(() => import('./pages/field/EndDay.jsx'));
+const FieldCrdBills = lazy(() => import('./pages/field/CrdBills.jsx'));
 
 const Reconciliation = lazy(() => import('./pages/admin/Reconciliation.jsx'));
 const BankRecon = lazy(() => import('./pages/admin/BankRecon.jsx'));
@@ -27,6 +28,7 @@ const SalesmanDetail = lazy(() => import('./pages/admin/SalesmanDetail.jsx'));
 const CollectionReport = lazy(() => import('./pages/admin/CollectionReport.jsx'));
 const AdminBills = lazy(() => import('./pages/admin/Bills.jsx'));
 const PendingBills = lazy(() => import('./pages/admin/PendingBills.jsx'));
+const CrdBills = lazy(() => import('./pages/admin/CrdBills.jsx'));
 const Cancellations = lazy(() => import('./pages/admin/Cancellations.jsx'));
 const Shortages = lazy(() => import('./pages/admin/Shortages.jsx'));
 const CashRollup = lazy(() => import('./pages/admin/CashRollup.jsx'));
@@ -117,6 +119,7 @@ export default function App() {
               <Route path="bills/:id/return" element={<Shortage mode="return" />} />
               <Route path="upload" element={<FieldUpload />} />
               <Route path="me" element={<Me />} />
+              <Route path="crd" element={<FieldCrdBills />} />
               <Route path="end" element={<EndDay />} />
             </Route>
 
@@ -129,6 +132,7 @@ export default function App() {
               <Route path="shops" element={<Shops />} />
               <Route path="bills" element={<AdminBills />} />
               <Route path="pending" element={<PendingBills />} />
+              <Route path="crd" element={<CrdBills />} />
               <Route path="cancellations" element={<Cancellations />} />
               <Route path="shortages" element={<Shortages />} />
               <Route path="cash" element={<CashRollup />} />

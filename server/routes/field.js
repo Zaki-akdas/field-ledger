@@ -370,6 +370,7 @@ router.get('/shops', handle(async (req, res) => {
 }));
 
 import { getEnrichedCatalog, getFieldFefoAlerts } from '../stockImport.js';
+import { markBillCrd, unmarkBillCrd, listCrdBills } from '../crd.js';
 
 router.get('/products', handle(async (req, res) => {
   const rows = await getEnrichedCatalog();
@@ -380,6 +381,27 @@ router.get('/field/fefo-alerts', handle(async (req, res) => {
   const daysRaw = Number(req.query.days);
   const maxDays = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 120 ? daysRaw : 60;
   res.json(await getFieldFefoAlerts({ maxDays }));
+}));
+
+/* ---------------------------------------------------------- CRD bills --- */
+
+router.get('/field/crd-bills', handle(async (req, res) => {
+  const salesmanId = req.user.role === 'admin' && req.query.salesmanId ? Number(req.query.salesmanId) : req.user.id;
+  res.json(await listCrdBills({ salesmanId }));
+}));
+
+router.post('/bills/:id/crd', handle(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Bill not found.' });
+  const out = await markBillCrd({ payload: { ...(req.body || {}), bill_id: id }, user: req.user });
+  res.json(out);
+}));
+
+router.delete('/bills/:id/crd', handle(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Bill not found.' });
+  const out = await unmarkBillCrd({ billId: id, user: req.user });
+  res.json(out);
 }));
 
 router.get('/salesmen', requireRole('admin'), handle(async (req, res) => {

@@ -45,6 +45,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/admin/cash', label: 'Cash rollup', Icon: IconBanknote, group: 'Money & adjustments' },
       { to: '/admin/bank', label: 'Bank', Icon: IconLandmark, group: 'Money & adjustments' },
+      { to: '/admin/crd', label: 'CRD bills', Icon: IconReport, group: 'Money & adjustments' },
       { to: '/admin/cancellations', label: 'Cancellations', Icon: IconXCircle, group: 'Money & adjustments' },
       { to: '/admin/shortages', label: 'Shortages & returns', Icon: IconAlertTriangle, group: 'Money & adjustments' },
     ],
@@ -295,6 +296,7 @@ const EXPORT_BY_PATH = {
   '/admin/collection': 'collection',
   '/admin/salesmen': 'salesmen',
   '/admin/bills': 'bills',
+  '/admin/crd': 'crd',
   '/admin/cancellations': 'cancellations',
   '/admin/shortages': 'shortages',
   '/admin/cash': 'cash-rollup',

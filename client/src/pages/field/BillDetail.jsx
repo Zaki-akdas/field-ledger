@@ -116,6 +116,7 @@ export default function BillDetail() {
           }[bill.status]} />
           <Pill tone="neutral">{dateLabel(bill.bill_date)}</Pill>
           {bill.is_extra && <Pill tone="ink">{t('Extra bill')}</Pill>}
+          {bill.is_crd && <Pill tone="attention">{t('CRD (Credit)')}</Pill>}
         </div>
         {bill.shop_phone && (() => {
           const digits = String(bill.shop_phone).replace(/\D/g, '');
@@ -184,6 +185,21 @@ export default function BillDetail() {
           <Btn variant="outlineDanger" size="sm" className="mt-3" onClick={() => setConfirmUndo(true)}>
             {t('Undo cancellation')}
           </Btn>
+        </div>
+      )}
+
+      {bill.is_crd && !bill.cancelled_at && (
+        <div className="mt-4 rounded-xl border border-attention/35 bg-attention-tint px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-attention-deep">{t('CRD (Credit bill)')}</p>
+            {bill.crd_due_date && (
+              <Pill tone={balance > 0.5 ? 'attention' : 'settled'}>{t('Due {date}', { date: dateLabel(bill.crd_due_date) })}</Pill>
+            )}
+          </div>
+          {bill.crd_note && <p className="mt-1 text-[13px] text-ink">{bill.crd_note}</p>}
+          {balance <= 0.5 && (
+            <p className="mt-1 text-[12.5px] font-medium text-settled-deep">{t('CRD settled in full.')}</p>
+          )}
         </div>
       )}
 

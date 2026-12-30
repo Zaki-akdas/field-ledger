@@ -3,6 +3,7 @@ import PDFDocument from 'pdfkit';
 import { q, q1, reconcile, cashRollup, round2, hasCollectionChangeCols, hasAttendanceCols } from './db.js';
 import { todayISO, isoDaysAgo } from './dates.js';
 import { listAudit } from './audit.js';
+import { listCrdBills } from './crd.js';
 
 const MONEY_FMT = '₹#,##,##0.00';
 
@@ -300,6 +301,36 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
     styleHeader(sheet);
     moneyCells(sheet, [6, 7, 8, 9]);
     autosize(sheet, [12, 18, 28, 16, 22, 14, 14, 14, 14, 28, 14]);
+  }
+
+  if (report === 'crd') {
+    const crd = await listCrdBills({ salesmanId, from, to });
+    const sum = wb.addWorksheet('CRD Summary');
+    sum.addRow(['CRD Bills Report', from && to ? `${from} to ${to}` : 'All dates']);
+    sum.addRow(['Total CRD Bills', crd.summary.total_count]);
+    sum.addRow(['Open CRD Bills', crd.summary.open_count]);
+    sum.addRow(['Settled CRD Bills', crd.summary.settled_count]);
+    sum.addRow(['Total CRD Amount', crd.summary.total_crd_amount]);
+    sum.addRow(['Collected Against CRD', crd.summary.total_collected]);
+    sum.addRow(['CRD Outstanding', crd.summary.total_outstanding]);
+    sum.addRow(['Overdue CRD Bills', crd.summary.overdue_count]);
+    sum.addRow(['Overdue CRD Amount', crd.summary.overdue_amount]);
+    styleHeader(sum);
+    moneyCells(sum, [2]);
+    autosize(sum, [26, 22]);
+
+    const sheet = wb.addWorksheet('CRD Bills');
+    sheet.addRow(['Bill Date', 'Invoice No', 'Shop', 'Area', 'Salesman', 'Bill Amt', 'CRD Amt', 'Paid', 'Balance', 'Due Date', 'Overdue Days', 'Status', 'Last Payment', 'Note']);
+    for (const b of crd.bills) {
+      sheet.addRow([
+        b.bill_date, b.invoice_no, b.shop_name, b.shop_area || '', `${b.salesman_code} · ${b.salesman_name}`,
+        b.amount, b.crd_amount, b.collected_amount, b.balance, b.crd_due_date || '', b.overdue_days || 0,
+        b.crd_status.toUpperCase(), b.last_payment_date || '', b.crd_note || '',
+      ]);
+    }
+    styleHeader(sheet);
+    moneyCells(sheet, [6, 7, 8, 9]);
+    autosize(sheet, [12, 18, 28, 16, 22, 14, 14, 14, 14, 12, 12, 10, 13, 28]);
   }
 
   if (report === 'reconciliation' || report === 'cancellations') {
@@ -642,6 +673,25 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
       .filter((b) => b.balance > 0.5)
       .map((b) => [b.bill_date, b.invoice_no, b.shop_name.slice(0, 26), b.salesman_code, rs(b.balance), (b.pending_reason || '—').slice(0, 28)]);
     pdfTable(doc, ['Date', 'Invoice', 'Shop', 'Salesman', 'Balance', 'Note'], rows, [60, 88, 130, 58, 70, 114]);
+  }
+
+  if (report === 'crd') {
+    const crd = await listCrdBills({ salesmanId, from, to });
+    doc.fontSize(9.5).fillColor('#182233').text(
+      `CRD Bills: ${crd.summary.total_count} (${crd.summary.open_count} open, ${crd.summary.overdue_count} overdue)   |   CRD Total: ${rs(crd.summary.total_crd_amount)}   |   Paid: ${rs(crd.summary.total_collected)}   |   Balance: ${rs(crd.summary.total_outstanding)}`,
+    );
+    doc.moveDown(0.5);
+    const rows = crd.bills.map((b) => [
+      b.bill_date,
+      b.invoice_no,
+      b.shop_name.slice(0, 24),
+      b.salesman_code,
+      rs(b.crd_amount),
+      rs(b.collected_amount),
+      rs(b.balance),
+      b.crd_due_date ? (b.overdue_days > 0 ? `${b.crd_due_date} (${b.overdue_days}d)` : b.crd_due_date) : b.crd_status.toUpperCase(),
+    ]);
+    pdfTable(doc, ['Date', 'Invoice', 'Shop', 'Rep', 'CRD', 'Paid', 'Balance', 'Due / Status'], rows, [56, 80, 106, 46, 56, 56, 56, 68]);
   }
 
   if (report === 'cancellations') {

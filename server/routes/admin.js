@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 import { parseStatement, matchStatement, recordMatches } from '../bankImport.js';
 import { importStockCsv, getStockSummary, getEnrichedCatalog } from '../stockImport.js';
+import { listCrdBills, recordCrdPayment, unmarkBillCrd } from '../crd.js';
 
 export const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -858,4 +859,35 @@ router.get('/stock/catalog', async (req, res, next) => {
     const products = await getEnrichedCatalog();
     res.json({ products, count: products.length });
   } catch (err) { next(err); }
+});
+
+/* ----------------------------------------------------- CRD bills report --- */
+
+router.get('/crd-bills', async (req, res, next) => {
+  try {
+    const salesmanId = num(req.query.salesmanId);
+    const from = req.query.from ? String(req.query.from) : undefined;
+    const to = req.query.to ? String(req.query.to) : undefined;
+    res.json(await listCrdBills({ salesmanId, from, to }));
+  } catch (err) { next(err); }
+});
+
+router.post('/crd-bills/:id/pay', async (req, res, next) => {
+  try {
+    const out = await recordCrdPayment({ billId: Number(req.params.id), payload: req.body || {}, user: req.user });
+    res.json(out);
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.delete('/crd-bills/:id', async (req, res, next) => {
+  try {
+    const out = await unmarkBillCrd({ billId: Number(req.params.id), user: req.user });
+    res.json(out);
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
 });

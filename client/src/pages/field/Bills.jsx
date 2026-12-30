@@ -266,6 +266,7 @@ export default function Bills({ mode = 'all' }) {
                     pending: t('Pending'), partial: t('Part · ₹{amount}', { amount: money(b.balance) }), delivered: t('Delivered'), cancelled: t('Cancelled'),
                   }[b.status]} />
                   {b.is_extra && <Pill tone="ink">{t('Extra')}</Pill>}
+                  {b.is_crd && <Pill tone="attention">{t('CRD')}</Pill>}
                   {(b.short_amount || 0) > 0 && (
                     <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">
                       {t('Short/Ret ₹{amount}', { amount: money(b.short_amount) })}

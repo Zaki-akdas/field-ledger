@@ -7,6 +7,7 @@ import { originOf, originState } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { Btn, Card, ErrorNote, Field, Input, Loading, Select, cx } from '../../components/ui.jsx';
 import { FieldHeader } from '../../components/FieldLayout.jsx';
+import ProductAutocomplete from '../../components/ProductAutocomplete.jsx';
 
 const SHORTAGE_REASONS = [
   'Damaged in transit',
@@ -58,16 +59,6 @@ export default function Shortage({ mode = 'shortage' }) {
     const a = Number(it.amount) || 0;
     if (q > 0 && a > 0) return Math.round((a / q) * 100) / 100;
     return Number(it.unit_price) || 0;
-  };
-
-  const pickProduct = (idx, name) => {
-    const orderMatch = orderItems.find((p) => p.item_name === name);
-    if (orderMatch) {
-      update(idx, { product: name, rate: String(itemRate(orderMatch)) });
-      return;
-    }
-    const match = (products.data?.products || []).find((p) => p.name === name);
-    update(idx, { product: name, rate: match ? String(match.default_rate) : '' });
   };
 
   const fillFromOrderItem = (it) => {
@@ -165,13 +156,19 @@ export default function Shortage({ mode = 'shortage' }) {
               )}
             </div>
             <div className="space-y-3">
-              <Field label={t('Product')}>
-                <Input
-                  list="product-list"
+              <Field label={t('Product')} hint={t('Type 2–3 letters or words to pick from your catalog.')}>
+                <ProductAutocomplete
                   value={item.product}
-                  onChange={(e) => update(idx, { product: e.target.value })}
-                  onBlur={(e) => pickProduct(idx, e.target.value)}
-                  placeholder={t('Start typing a product name')}
+                  onChange={(val) => update(idx, { product: val })}
+                  onSelect={(chosen) => {
+                    update(idx, {
+                      product: chosen.name,
+                      rate: chosen.rate > 0 ? String(chosen.rate) : item.rate,
+                    });
+                  }}
+                  orderItems={orderItems}
+                  catalog={products.data?.products || []}
+                  placeholder={t('Start typing 2–3 letters (e.g. aloo bhujia)')}
                 />
                 {(() => {
                   const catItem = (products.data?.products || []).find((p) => p.name === item.product);
@@ -212,13 +209,6 @@ export default function Shortage({ mode = 'shortage' }) {
             </div>
           </Card>
         ))}
-
-        <datalist id="product-list">
-          {orderItems.map((p) => <option key={`ord-${p.id}`} value={p.item_name} />)}
-          {(products.data?.products || [])
-            .filter((p) => !orderItems.some((o) => o.item_name === p.name))
-            .map((p) => <option key={p.id} value={p.name} />)}
-        </datalist>
 
         <Btn variant="secondary" block onClick={() => setItems((l) => [...l, blankItem()])}>
           {t('Add another item')}

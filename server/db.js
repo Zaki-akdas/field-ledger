@@ -285,6 +285,8 @@ function mapBill(r) {
   return {
     ...r,
     is_extra: Boolean(r.is_extra) || r.source === 'extra',
+    is_crd: Boolean(r.is_crd),
+    crd_amount: r.crd_amount != null ? round2(r.crd_amount) : 0,
     expected_amount: expected,
     collected_amount: collected,
     balance: round2(expected - collected),

@@ -55,3 +55,4 @@ export const IconFileSpreadsheet = (p) => <Icon {...p}><path d="M14 2H6a2 2 0 0 
 export const IconSparkle = (p) => <Icon {...p}><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z" /></Icon>;
 export const IconCalendar = (p) => <Icon {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon>;
 export const IconTrendingUp = (p) => <Icon {...p}><path d="M3 17l6-6 4 4 8-8M14 7h7v7" /></Icon>;
+export const IconPackage = (p) => <Icon {...p}><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /><path d="M7.5 5.3l8 4.5" /></Icon>;

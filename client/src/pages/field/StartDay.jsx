@@ -10,7 +10,8 @@ import {
 } from '../../components/ui.jsx';
 import StepRail from '../../components/StepRail.jsx';
 import { QueuedList } from '../../components/FieldLayout.jsx';
-import { IconPlus, IconUpload } from '../../components/icons.jsx';
+import FefoSheet from '../../components/FefoSheet.jsx';
+import { IconAlertTriangle, IconPlus, IconUpload } from '../../components/icons.jsx';
 
 function istGreeting() {
   const hr = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date()));
@@ -50,8 +51,10 @@ export default function StartDay() {
   const today = todayISO();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [fefoOpen, setFefoOpen] = useState(false);
   const { data: sessionData, loading, reload } = useApi('/session/today');
   const { data: dash, reload: reloadDash } = useApi(`/me/dashboard?from=${today}&to=${today}`);
+  const fefoRes = useApi('/field/fefo-alerts?days=60');
   const allBillsRes = useApi(!loading && (!sessionData?.baseline || sessionData.baseline.bill_count === 0) ? '/bills' : null);
   const openOlder = (allBillsRes.data?.bills || []).filter((b) => b.status === 'pending' || b.status === 'partial');
 
@@ -266,6 +269,41 @@ export default function StartDay() {
       </div>
 
       <QueuedList />
+
+      {fefoRes.data?.total_count > 0 && (
+        <button
+          type="button"
+          onClick={() => setFefoOpen(true)}
+          className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-attention/35 bg-attention-tint px-4 py-3 text-left transition-colors hover:border-attention"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-attention">
+              <IconAlertTriangle size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-attention-deep">
+                {t('{count} near-expiry batches to push first', { count: fefoRes.data.total_count })}
+              </p>
+              <p className="num text-[11.5px] text-ink-soft">
+                {t('₹{value} at risk · {critical} expiring in ≤30 days', {
+                  value: money(fefoRes.data.total_value),
+                  critical: fefoRes.data.critical_count,
+                })}
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 text-[12.5px] font-semibold text-attention-deep underline underline-offset-4">
+            {t('View')}
+          </span>
+        </button>
+      )}
+
+      <FefoSheet
+        open={fefoOpen}
+        onClose={() => setFefoOpen(false)}
+        alerts={fefoRes.data?.alerts || []}
+        totalValue={fefoRes.data?.total_value || 0}
+      />
 
       {dash && dash.pending.count > 0 && (
         <p className="mt-4 text-center text-[12.5px] text-ink-faint">

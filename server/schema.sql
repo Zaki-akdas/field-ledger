@@ -43,8 +43,53 @@ CREATE TABLE IF NOT EXISTS shops (
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
-  default_rate REAL NOT NULL DEFAULT 0
+  default_rate REAL NOT NULL DEFAULT 0,
+  erp_id TEXT,
+  category TEXT,
+  pcs_per_box INTEGER,
+  mrp NUMERIC(12,2),
+  active INTEGER NOT NULL DEFAULT 1
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS erp_id TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS pcs_per_box INTEGER;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS mrp NUMERIC(12,2);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_erp_id ON products(erp_id) WHERE erp_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS stock_batches (
+  id SERIAL PRIMARY KEY,
+  product_erp_id TEXT NOT NULL,
+  product_id_ext TEXT,
+  sku_name TEXT NOT NULL,
+  category TEXT,
+  display_category TEXT,
+  distributor_name TEXT,
+  warehouse_id TEXT,
+  batch_no TEXT NOT NULL,
+  pcs_per_box INTEGER NOT NULL DEFAULT 1,
+  current_cases NUMERIC(12,2) NOT NULL DEFAULT 0,
+  current_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  pending_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  in_transit_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  damaged_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  expired_pcs NUMERIC(12,2) NOT NULL DEFAULT 0,
+  mfg_date TEXT,
+  exp_date TEXT,
+  price_per_pcs NUMERIC(12,4) NOT NULL DEFAULT 0,
+  mrp NUMERIC(12,2) NOT NULL DEFAULT 0,
+  salesable_value NUMERIC(12,2) NOT NULL DEFAULT 0,
+  non_salesable_value NUMERIC(12,2) NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  source_file TEXT,
+  imported_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text,
+  UNIQUE (product_erp_id, batch_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_batches_exp ON stock_batches(exp_date);
+CREATE INDEX IF NOT EXISTS idx_stock_batches_cat ON stock_batches(category);
 
 CREATE TABLE IF NOT EXISTS bills (
   id SERIAL PRIMARY KEY,

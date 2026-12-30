@@ -173,6 +173,22 @@ export default function Shortage({ mode = 'shortage' }) {
                   onBlur={(e) => pickProduct(idx, e.target.value)}
                   placeholder={t('Start typing a product name')}
                 />
+                {(() => {
+                  const catItem = (products.data?.products || []).find((p) => p.name === item.product);
+                  if (!catItem || (!catItem.category && !catItem.mrp && !catItem.near_expiry)) return null;
+                  return (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-faint">
+                      {catItem.category && <span>{catItem.category}</span>}
+                      {catItem.mrp != null && <span className="num">· MRP ₹{money(catItem.mrp)}</span>}
+                      {catItem.pcs_per_box > 1 && <span className="num">· {catItem.pcs_per_box}/box</span>}
+                      {catItem.near_expiry && (
+                        <span className="rounded-full border border-attention/30 bg-attention-tint px-2 py-0.5 text-[10.5px] font-medium text-attention-deep">
+                          {t('Near expiry')}{catItem.min_days_left != null ? ` (${catItem.min_days_left}d)` : ''}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t('Quantity')}>

@@ -8,6 +8,7 @@ import { upload } from '../uploads.js';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import { parseStatement, matchStatement, recordMatches } from '../bankImport.js';
+import { importStockCsv, getStockSummary, getEnrichedCatalog } from '../stockImport.js';
 
 export const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -822,5 +823,39 @@ router.get('/attendance', async (req, res, next) => {
     }
 
     res.json({ range: { from: rangeStart, to: rangeEnd }, summary, rows });
+  } catch (err) { next(err); }
+});
+
+/* ------------------------------------------- stock CSV & expiry analytics --- */
+
+router.post('/stock/import', upload.single('file'), async (req, res, next) => {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: 'Attach a Current Stock CSV file.' });
+  try {
+    const out = await importStockCsv({
+      filePath: file.path,
+      filename: path.basename(file.originalname || 'stock.csv'),
+    });
+    res.json(out);
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  } finally {
+    try { fs.unlinkSync(file.path); } catch { /* already gone */ }
+  }
+});
+
+router.get('/stock/summary', async (req, res, next) => {
+  try {
+    const daysRaw = Number(req.query.days);
+    const maxDays = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 365 ? daysRaw : 90;
+    res.json(await getStockSummary({ maxDays }));
+  } catch (err) { next(err); }
+});
+
+router.get('/stock/catalog', async (req, res, next) => {
+  try {
+    const products = await getEnrichedCatalog();
+    res.json({ products, count: products.length });
   } catch (err) { next(err); }
 });

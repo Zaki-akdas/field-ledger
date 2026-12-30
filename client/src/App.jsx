@@ -31,6 +31,7 @@ const Cancellations = lazy(() => import('./pages/admin/Cancellations.jsx'));
 const Shortages = lazy(() => import('./pages/admin/Shortages.jsx'));
 const CashRollup = lazy(() => import('./pages/admin/CashRollup.jsx'));
 const AdminUpload = lazy(() => import('./pages/admin/Upload.jsx'));
+const Stock = lazy(() => import('./pages/admin/Stock.jsx'));
 const Shops = lazy(() => import('./pages/admin/Shops.jsx'));
 const Trash = lazy(() => import('./pages/admin/Trash.jsx'));
 const Audit = lazy(() => import('./pages/admin/Audit.jsx'));
@@ -132,6 +133,7 @@ export default function App() {
               <Route path="shortages" element={<Shortages />} />
               <Route path="cash" element={<CashRollup />} />
               <Route path="upload" element={<AdminUpload />} />
+              <Route path="stock" element={<Stock />} />
               <Route path="bank" element={<BankRecon />} />
               <Route path="trash" element={<Trash />} />
               <Route path="audit" element={<Audit />} />

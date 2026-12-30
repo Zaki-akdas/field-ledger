@@ -354,9 +354,17 @@ router.get('/shops', handle(async (req, res) => {
   res.json({ shops: rows });
 }));
 
+import { getEnrichedCatalog, getFieldFefoAlerts } from '../stockImport.js';
+
 router.get('/products', handle(async (req, res) => {
-  const rows = await q('SELECT id, name, default_rate FROM products ORDER BY name');
+  const rows = await getEnrichedCatalog();
   res.json({ products: rows });
+}));
+
+router.get('/field/fefo-alerts', handle(async (req, res) => {
+  const daysRaw = Number(req.query.days);
+  const maxDays = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 120 ? daysRaw : 60;
+  res.json(await getFieldFefoAlerts({ maxDays }));
 }));
 
 router.get('/salesmen', requireRole('admin'), handle(async (req, res) => {

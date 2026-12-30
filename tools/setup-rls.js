@@ -116,7 +116,7 @@ console.log('✓ Created SECURITY DEFINER pre-auth lookups: app_find_user_by_cod
 // 2. Enable RLS on all tables
 // ────────────────────────────────────────────────────────────
 const tables = [
-  'users', 'sessions', 'shops', 'products',
+  'users', 'sessions', 'shops', 'products', 'stock_batches',
   'bills', 'bill_items', 'collections', 'cash_denominations',
   'short_items', 'cancellations', 'day_sessions',
   'bill_edits', 'bank_matches', 'trash', 'audit_log',
@@ -219,6 +219,23 @@ await c.query(`
     FOR DELETE USING (is_admin());
 `);
 console.log('✓ products policies');
+
+// ── stock_batches ──
+await c.query(`
+  -- All authenticated roles can read FEFO near-expiry & catalog stock
+  CREATE POLICY "stock_batches_select_all" ON stock_batches
+    FOR SELECT USING (true);
+
+  CREATE POLICY "stock_batches_insert_admin" ON stock_batches
+    FOR INSERT WITH CHECK (is_admin());
+
+  CREATE POLICY "stock_batches_update_admin" ON stock_batches
+    FOR UPDATE USING (is_admin());
+
+  CREATE POLICY "stock_batches_delete_admin" ON stock_batches
+    FOR DELETE USING (is_admin());
+`);
+console.log('✓ stock_batches policies');
 
 // ── bills ──
 await c.query(`

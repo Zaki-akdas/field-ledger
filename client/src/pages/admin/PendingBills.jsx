@@ -6,7 +6,7 @@ import { downloadExport } from '../../lib/api.js';
 import { money, dateLabel, todayISO } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, Card, Chips, EmptyState, ErrorNote, Input, Loading, Money, Pill, ResponsiveTable, col,
+  Btn, Card, Chips, EmptyState, ErrorNote, Input, Loading, Money, Pill, ResponsiveTable, col, cx,
 } from '../../components/ui.jsx';
 import BillEditSheet from '../../components/BillEditSheet.jsx';
 
@@ -23,6 +23,7 @@ export default function PendingBills() {
   const { salesmanId, setSalesman } = useRange();
   const { push } = useToast();
   const [filter, setFilter] = useState('all'); // all | pending | partial | noted
+  const [ageBucket, setAgeBucket] = useState('all'); // all | today | d1_3 | d4_7 | d7p
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState(null);
   const [exporting, setExporting] = useState(null);
@@ -33,11 +34,34 @@ export default function PendingBills() {
   const today = data?.summary?.today || todayISO();
   const allBills = useMemo(() => data?.bills || [], [data]);
 
+  const bucketOf = (days) => {
+    if (days <= 0) return 'today';
+    if (days <= 3) return 'd1_3';
+    if (days <= 7) return 'd4_7';
+    return 'd7p';
+  };
+
+  const ageing = useMemo(() => {
+    const out = {
+      today: { key: 'today', label: 'Due today', count: 0, amount: 0 },
+      d1_3: { key: 'd1_3', label: '1–3 days old', count: 0, amount: 0 },
+      d4_7: { key: 'd4_7', label: '4–7 days old', count: 0, amount: 0 },
+      d7p: { key: 'd7p', label: '7+ days overdue', count: 0, amount: 0 },
+    };
+    for (const b of allBills) {
+      const k = bucketOf(ageDays(b.bill_date, today));
+      out[k].count += 1;
+      out[k].amount += Number(b.balance || 0);
+    }
+    return [out.today, out.d1_3, out.d4_7, out.d7p];
+  }, [allBills, today]);
+
   const bills = useMemo(() => {
     let rows = allBills;
     if (filter === 'pending') rows = rows.filter((b) => b.status === 'pending');
     else if (filter === 'partial') rows = rows.filter((b) => b.status === 'partial');
     else if (filter === 'noted') rows = rows.filter((b) => Boolean(b.pending_reason));
+    if (ageBucket !== 'all') rows = rows.filter((b) => bucketOf(ageDays(b.bill_date, today)) === ageBucket);
     if (q.trim()) {
       const n = q.toLowerCase();
       rows = rows.filter((b) => b.invoice_no.toLowerCase().includes(n)
@@ -47,7 +71,7 @@ export default function PendingBills() {
         || (b.pending_reason || '').toLowerCase().includes(n));
     }
     return rows;
-  }, [allBills, filter, q]);
+  }, [allBills, filter, ageBucket, q, today]);
 
   const counts = useMemo(() => ({
     all: allBills.length,
@@ -88,23 +112,60 @@ export default function PendingBills() {
       </div>
 
       {!loading && !error && (
-        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('All open bills')}</p>
-            <p className="num mt-1 text-[22px] leading-none font-medium">{summary.total_count}</p>
-            <p className="mt-1 text-[12px] text-ink-faint">{t('Across all dates')}</p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Total outstanding')}</p>
-            <p className="num mt-1 text-[22px] leading-none font-medium text-attention">₹{money(summary.total_outstanding)}</p>
-            <p className="mt-1 text-[12px] text-ink-faint">{t('Still to collect')}</p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Carried from earlier days')}</p>
-            <p className="num mt-1 text-[22px] leading-none font-medium">{summary.overdue_count}</p>
-            <p className="num mt-1 text-[12px] text-ink-faint">{t('₹{amount} before today', { amount: money(summary.overdue_amount) })}</p>
-          </Card>
-        </div>
+        <>
+          <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <Card className="p-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('All open bills')}</p>
+              <p className="num mt-1 text-[22px] leading-none font-medium">{summary.total_count}</p>
+              <p className="mt-1 text-[12px] text-ink-faint">{t('Across all dates')}</p>
+            </Card>
+            <Card className="p-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Total outstanding')}</p>
+              <p className="num mt-1 text-[22px] leading-none font-medium text-attention">₹{money(summary.total_outstanding)}</p>
+              <p className="mt-1 text-[12px] text-ink-faint">{t('Still to collect')}</p>
+            </Card>
+            <Card className="p-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Carried from earlier days')}</p>
+              <p className="num mt-1 text-[22px] leading-none font-medium">{summary.overdue_count}</p>
+              <p className="num mt-1 text-[12px] text-ink-faint">{t('₹{amount} before today', { amount: money(summary.overdue_amount) })}</p>
+            </Card>
+          </div>
+
+          {allBills.length > 0 && (
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={t('Ageing buckets')}>
+              {ageing.map((bk) => {
+                const active = ageBucket === bk.key;
+                const hot = bk.key === 'd7p' && bk.count > 0;
+                return (
+                  <button
+                    key={bk.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAgeBucket((cur) => (cur === bk.key ? 'all' : bk.key))}
+                    className={cx(
+                      'rounded-xl border px-3 py-2.5 text-left transition-all',
+                      active
+                        ? 'border-ink bg-ink text-paper shadow-sm'
+                        : hot
+                          ? 'border-attention/35 bg-attention-tint hover:border-attention'
+                          : 'border-line bg-surface hover:border-line-strong',
+                    )}
+                  >
+                    <p className={cx('text-[11px] font-medium', active ? 'text-paper/75' : hot ? 'text-attention-deep' : 'text-ink-faint')}>
+                      {t(bk.label)}
+                    </p>
+                    <p className={cx('num mt-1 text-[16px] font-semibold leading-none', active ? 'text-paper' : hot ? 'text-attention-deep' : 'text-ink')}>
+                      ₹{money(bk.amount)}
+                    </p>
+                    <p className={cx('num mt-1 text-[11px]', active ? 'text-paper/70' : 'text-ink-faint')}>
+                      {bk.count === 1 ? t('1 bill') : t('{count} bills', { count: bk.count })}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
       <Chips
@@ -135,7 +196,13 @@ export default function PendingBills() {
                   {b.status === 'partial' ? t('Part collected') : t('Pending')}
                 </Pill>
                 {ageDays(b.bill_date, today) > 0 && (
-                  <span className="num text-[11px] text-ink-faint">{t('{days}d old', { days: ageDays(b.bill_date, today) })}</span>
+                  <span className={cx(
+                    'num rounded-full px-1.5 py-0.5 text-[10.5px] font-medium',
+                    ageDays(b.bill_date, today) > 7 ? 'bg-attention-tint text-attention-deep' : 'text-ink-faint',
+                  )}
+                  >
+                    {t('{days}d old', { days: ageDays(b.bill_date, today) })}
+                  </span>
                 )}
               </div>
             ), null, 'mid'),

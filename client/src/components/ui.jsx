@@ -339,12 +339,82 @@ export function Loading({ label }) {
   );
 }
 
+export function Skeleton({ className = '' }) {
+  return <div className={cx('skeleton', className)} aria-hidden="true" />;
+}
+
+export function BrandMark({ size = 'md', inverted = false, className = '' }) {
+  const dim = size === 'sm' ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg';
+  const stroke = size === 'sm' ? 15 : 17;
+  return (
+    <span
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center',
+        dim,
+        inverted ? 'bg-paper text-ink' : 'bg-ink text-paper shadow-sm',
+        className,
+      )}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" width={stroke} height={stroke} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 7h16M4 12h11M4 17h7" />
+        <circle cx="18" cy="16.5" r="2.5" className="text-settled" stroke="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
+export function CopyButton({ value, label, onCopied, className = '' }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const handle = async (e) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(String(value));
+      setCopied(true);
+      onCopied?.();
+      setTimeout(() => setCopied(false), 1600);
+    } catch { /* clipboard unavailable */ }
+  };
+  return (
+    <button
+      type="button"
+      onClick={handle}
+      aria-label={label || t('Copy')}
+      title={copied ? t('Copied') : (label || t('Copy'))}
+      className={cx(
+        'inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-paper hover:text-ink',
+        copied && 'text-settled',
+        className,
+      )}
+    >
+      {copied ? (
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 6L9 17l-5-5" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 export function EmptyState({ title, body, action, icon }) {
   return (
     <div className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-6 py-10 text-center">
-      {icon && <div className="mb-3 text-2xl text-ink-faint">{icon}</div>}
+      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-paper text-ink-faint">
+        {icon || (
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
+            <path d="M9 8h6M9 12h4" />
+          </svg>
+        )}
+      </div>
       <p className="text-[15px] font-medium text-ink">{title}</p>
-      {body && <p className="mt-1 text-[13.5px] text-ink-soft">{body}</p>}
+      {body && <p className="mx-auto mt-1 max-w-sm text-[13.5px] text-ink-soft">{body}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
@@ -453,10 +523,10 @@ export function KeyValue({ label, value, tone = '', className = '' }) {
   );
 }
 
-export function ProgressBar({ value, max, tone = 'settled' }) {
+export function ProgressBar({ value, max, tone = 'settled', size = 'sm', className = '' }) {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+    <div className={cx('w-full overflow-hidden rounded-full bg-line', size === 'md' ? 'h-2.5' : 'h-1.5', className)}>
       <div
         className={cx('h-full rounded-full transition-[width] duration-300', tone === 'settled' ? 'bg-settled' : 'bg-attention')}
         style={{ width: `${pct}%` }}

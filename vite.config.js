@@ -17,5 +17,15 @@ export default defineConfig({
       '/uploads': { target: 'http://127.0.0.1:4000', changeOrigin: false },
     },
   },
-  build: { outDir: '../client/dist', emptyOutDir: true },
+  build: {
+    outDir: '../client/dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+        },
+      },
+    },
+  },
 });

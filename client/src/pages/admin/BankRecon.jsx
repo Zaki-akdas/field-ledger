@@ -6,8 +6,9 @@ import { money, dateLabel, modeLabel } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../lib/api.js';
 import {
-  Btn, Card, ErrorNote, Loading, Money, ResponsiveTable, SectionTitle, col,
+  Btn, Card, ErrorNote, Loading, Money, ResponsiveTable, SectionTitle, col, cx,
 } from '../../components/ui.jsx';
+import { IconUpload } from '../../components/icons.jsx';
 
 const TIER_LABEL = {
   exact: 'UTR exact',
@@ -32,6 +33,7 @@ export default function BankRecon() {
   const [ticked, setTicked] = useState({});
   const [recording, setRecording] = useState(false);
   const [doneMsg, setDoneMsg] = useState(null);
+  const [dragging, setDragging] = useState(false);
 
   const existing = useApi('/admin/bank/matches', [doneMsg]);
 
@@ -104,22 +106,37 @@ export default function BankRecon() {
         <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
           {t("Upload the day's bank statement (.csv or .xlsx). Incoming credits are matched to recorded online/cheque collections by UTR — exact first, then UTR-inside-narration; same amount + date without a UTR is flagged for your review, never auto-claimed.")}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,.xlsx,.xls"
-            className="hidden"
-            onChange={(e) => onUpload(e.target.files?.[0])}
-          />
-          <Btn onClick={() => fileRef.current?.click()} disabled={busy}>
-            {busy ? t('Reading…') : t('Choose statement…')}
-          </Btn>
-          {preview && (
-            <Btn variant="ghost" onClick={() => { setPreview(null); setTicked({}); if (fileRef.current) fileRef.current.value = ''; }}>
-              {t('Clear')}
-            </Btn>
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); onUpload(e.dataTransfer.files?.[0]); }}
+          className={cx(
+            'mt-4 rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors',
+            dragging ? 'border-ink bg-paper' : 'border-line-strong bg-paper/40',
           )}
+        >
+          <span className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft">
+            <IconUpload size={18} />
+          </span>
+          <p className="text-[14px] font-medium text-ink">{t('Drop your bank statement here')}</p>
+          <p className="mt-0.5 text-[12px] text-ink-faint">{t('CSV, XLS or XLSX export from your bank portal')}</p>
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="hidden"
+              onChange={(e) => onUpload(e.target.files?.[0])}
+            />
+            <Btn variant="primary" size="sm" onClick={() => fileRef.current?.click()} disabled={busy}>
+              {busy ? t('Reading…') : t('Choose statement…')}
+            </Btn>
+            {preview && (
+              <Btn size="sm" variant="ghost" onClick={() => { setPreview(null); setTicked({}); if (fileRef.current) fileRef.current.value = ''; }}>
+                {t('Clear')}
+              </Btn>
+            )}
+          </div>
         </div>
         {error && <ErrorNote className="mt-3">{error}</ErrorNote>}
         {doneMsg && (

@@ -8,7 +8,7 @@ import { api } from '../../lib/api.js';
 import { relativeTime } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, DeleteSheet, ErrorNote, Loading, Money, PurgeSheet, ResponsiveTable, Variance, col, cx,
+  Btn, DeleteSheet, ErrorNote, Loading, Money, ProgressBar, PurgeSheet, ResponsiveTable, Variance, col, cx,
 } from '../../components/ui.jsx';
 
 const COLUMNS = [
@@ -21,11 +21,15 @@ const COLUMNS = [
   { key: 'by_mode.cash', label: 'Cash', align: 'right', hide: 'hidden 2xl:table-cell' },
   { key: 'collected', label: 'Collected', align: 'right' },
   { key: 'variance', label: 'Variance', align: 'right' },
+  { key: 'progress', label: 'Rate', align: 'left', hide: 'hidden lg:table-cell' },
   { key: 'day_ended', label: 'Today', align: 'left', hide: 'hidden xl:table-cell' },
   { key: 'last_activity', label: 'Last entry', align: 'left', hide: 'hidden 2xl:table-cell' },
 ];
 
-const get = (obj, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), obj);
+const get = (obj, path) => {
+  if (path === 'progress') return obj?.expected > 0 ? obj.collected / obj.expected : -1;
+  return path.split('.').reduce((a, k) => (a == null ? a : a[k]), obj);
+};
 
 export default function Salesmen() {
   useTitle('Salesmen');
@@ -193,6 +197,16 @@ export default function Salesmen() {
                 case 'by_mode.cash': return <Money value={r.by_mode.cash} />;
                 case 'collected': return <Money value={r.collected} />;
                 case 'variance': return <Variance value={r.variance} />;
+                case 'progress': {
+                  if (!r.expected || r.expected <= 0) return <span className="text-ink-faint">—</span>;
+                  const pct = Math.min(100, Math.round((r.collected / r.expected) * 100));
+                  return (
+                    <div className="flex min-w-[88px] items-center gap-2">
+                      <ProgressBar value={r.collected} max={r.expected} tone={pct >= 99 ? 'settled' : 'attention'} />
+                      <span className="num w-9 text-right text-[11.5px] text-ink-soft">{pct}%</span>
+                    </div>
+                  );
+                }
                 case 'day_ended':
                   return r.day_ended
                     ? <span className="text-settled">{t('Ended {t}', { t: r.day_ended })}</span>

@@ -3,7 +3,8 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/context.jsx';
 import { useDarkMode } from '../lib/hooks.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
-import { Btn, ErrorNote, Field, Input, cx } from '../components/ui.jsx';
+import { BrandMark, Btn, ErrorNote, Field, Input, cx } from '../components/ui.jsx';
+import { IconCheck, IconEye, IconEyeOff, IconMoon, IconSun } from '../components/icons.jsx';
 
 export default function Login() {
   const { login, register, user } = useAuth();
@@ -17,6 +18,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
 
   if (user) return <Navigate to={user.role === 'admin' ? '/admin' : '/field/start'} replace />;
 
@@ -49,12 +51,8 @@ export default function Login() {
       {/* Quiet top bar on mobile so the screen reads as a product, not a raw form. */}
       <header className="flex items-center justify-between border-b border-line px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2">
-          <span className="h-7 w-7 flex items-center justify-center rounded-md bg-ink text-paper" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-paper/80">
-              <path d="M3 10h15M3 14h10M3 6h18" />
-            </svg>
-          </span>
-          <span className="text-[13px] font-semibold tracking-tight text-ink">{t('Field Ledger')}</span>
+          <BrandMark size="sm" />
+          <span className="text-[13.5px] font-semibold tracking-tight text-ink">{t('Field Ledger')}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <LangToggle />
@@ -64,11 +62,7 @@ export default function Login() {
             className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
             aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
           >
-            {dark ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            )}
+            {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
           </button>
         </div>
       </header>
@@ -82,20 +76,19 @@ export default function Login() {
             className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
             aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
           >
-            {dark ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            )}
+            {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
           </button>
         </div>
         <div className="anim-rise w-full max-w-sm">
-          {/* Product lockup — hidden on desktop where the side panel carries it. */}
-          <div className="mb-8 lg:hidden">
-            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint">{t('Field Ledger')}</p>
-            <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-ink">
+          {/* Semantic page heading on both mobile and desktop */}
+          <div className="mb-7">
+            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-ink-faint lg:hidden">{t('Field Ledger')}</p>
+            <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-ink lg:text-[26px]">
               {mode === 'signin' ? t('Sign in') : t('Create your login')}
             </h1>
+            <p className="mt-1 hidden text-[13.5px] text-ink-soft lg:block">
+              {mode === 'signin' ? t('Enter your office code to open your book.') : t('Set up a field salesman account in seconds.')}
+            </p>
           </div>
 
           <form onSubmit={submit} className="space-y-5">
@@ -157,15 +150,26 @@ export default function Login() {
             )}
 
             <Field label={t('Password')} hint={mode === 'signup' ? t('At least 6 characters.') : undefined}>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                placeholder="••••••••"
-                minLength={mode === 'signup' ? 6 : undefined}
-                required
-              />
+              <div className="relative">
+                <Input
+                  type={showPw ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  placeholder="••••••••"
+                  minLength={mode === 'signup' ? 6 : undefined}
+                  className="pr-11"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? t('Hide password') : t('Show password')}
+                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-paper hover:text-ink"
+                >
+                  {showPw ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+                </button>
+              </div>
             </Field>
 
             <ErrorNote>{error}</ErrorNote>
@@ -198,21 +202,38 @@ export default function Login() {
         </div>
       </section>
 
-      {/* Desktop side statement — mirrors the existing panel, but deliberately quiet. */}
-      <section className="hidden lg:flex flex-col justify-between bg-ink px-12 py-14 text-paper" aria-hidden="true">
+      {/* Desktop side statement — bespoke ledger grid & highlights. */}
+      <section className="ledger-grid-bg relative hidden lg:flex flex-col justify-between overflow-hidden bg-ink px-12 py-14 text-paper">
         <div>
-          <p className="text-[13px] font-medium uppercase tracking-[0.18em] text-paper/60">{t('Field Ledger')}</p>
-          <h1 className="mt-8 max-w-md text-[34px] font-semibold leading-[1.15] tracking-tight">
+          <div className="flex items-center gap-3">
+            <BrandMark inverted />
+            <p className="text-[14px] font-semibold uppercase tracking-[0.16em] text-paper/90">{t('Field Ledger')}</p>
+          </div>
+          <h2 className="mt-10 max-w-md text-[36px] font-semibold leading-[1.12] tracking-tight">
             {t('Every rupee and every invoice, traceable.')}
-          </h1>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/70">
+          </h2>
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/75">
             {t('Salesmen log delivery, collection, cancellation and shortage from the shop counter. The back office sees what is expected, what is collected, and exactly what is outstanding.')}
           </p>
+          <ul className="mt-8 space-y-2.5 text-[13.5px] text-paper/85">
+            {[
+              t('Denomination cash counting with automatic change calculation'),
+              t('Offline-first sync queue so zero entries are lost without signal'),
+              t('Live bank statement UTR matching and Excel/PDF exports'),
+            ].map((line) => (
+              <li key={line} className="flex items-center gap-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-settled/25 text-settled">
+                  <IconCheck size={12} strokeWidth={2.6} />
+                </span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="max-w-md">
-          <p className="text-[12px] uppercase tracking-wider text-paper/50">{t('The whole product, in one line')}</p>
-          <pre className="num mt-3 whitespace-pre-wrap rounded-lg border border-paper/15 bg-paper/5 p-4 text-[13px] leading-relaxed text-paper/90">
+          <p className="text-[11.5px] font-medium uppercase tracking-[0.14em] text-paper/55">{t('The whole product, in one line')}</p>
+          <pre className="num mt-3 whitespace-pre-wrap rounded-xl border border-paper/15 bg-paper/5 p-4 text-[13px] leading-relaxed text-paper/90 backdrop-blur-sm">
             {t('Expected = Bills − Cancelled − Short\nActual   = Cash + Online + Cheque + Credit note\nVariance = Expected − Actual')}
           </pre>
         </div>

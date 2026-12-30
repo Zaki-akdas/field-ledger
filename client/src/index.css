@@ -105,6 +105,44 @@
 @layer components {
   .panel {
     @apply bg-surface border border-line rounded-xl;
+    box-shadow: 0 1px 2px rgba(24, 34, 51, 0.04);
+  }
+
+  .panel-interactive {
+    @apply bg-surface border border-line rounded-xl transition-all duration-150;
+    box-shadow: 0 1px 2px rgba(24, 34, 51, 0.04);
+  }
+  .panel-interactive:hover {
+    @apply border-line-strong;
+    box-shadow: 0 4px 14px rgba(24, 34, 51, 0.08);
+    transform: translateY(-1px);
+  }
+
+  .ledger-grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+
+  .skeleton {
+    @apply rounded-md bg-line/70;
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.35) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  .dark .skeleton {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.07) 50%,
+      transparent 100%
+    );
   }
 
   .label {
@@ -231,7 +269,7 @@
     content: attr(data-label);
     font-size: 11.5px;
     font-weight: 500;
-    color: #7C8B99;
+    color: rgb(var(--color-ink-faint));
     text-transform: uppercase;
     letter-spacing: 0.05em;
     flex-shrink: 0;
@@ -318,6 +356,10 @@
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(24px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @layer utilities {

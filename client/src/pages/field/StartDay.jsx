@@ -10,6 +10,14 @@ import {
 } from '../../components/ui.jsx';
 import StepRail from '../../components/StepRail.jsx';
 import { QueuedList } from '../../components/FieldLayout.jsx';
+import { IconPlus, IconUpload } from '../../components/icons.jsx';
+
+function istGreeting() {
+  const hr = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date()));
+  if (hr < 12) return 'Good morning';
+  if (hr < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 const istTimeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
 function istHHMM(ts) {
@@ -97,7 +105,7 @@ export default function StartDay() {
   return (
     <div>
       <div className="mb-5">
-        <p className="text-[12px] uppercase tracking-wider text-ink-faint">{t('Signed in')}</p>
+        <p className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">{t(istGreeting())}</p>
         <h1 className="text-[22px] font-semibold tracking-tight">{user?.name}</h1>
         <p className="num text-[13px] text-ink-soft">{user?.code}</p>
       </div>
@@ -237,13 +245,23 @@ export default function StartDay() {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-3">
-        <Link to="/field/upload" className="panel p-3.5 hover:border-line-strong">
-          <p className="text-[13.5px] font-medium">{t('Add bills')}</p>
-          <p className="text-[12px] text-ink-faint">{t('Sheet, PDF or one at a time')}</p>
+        <Link to="/field/upload" className="panel-interactive flex items-start gap-3 p-3.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink">
+            <IconUpload size={16} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-medium">{t('Add bills')}</p>
+            <p className="text-[12px] text-ink-faint">{t('Sheet, PDF or one at a time')}</p>
+          </div>
         </Link>
-        <Link to="/field/upload?mode=extra" className="panel p-3.5 hover:border-line-strong">
-          <p className="text-[13.5px] font-medium">{t('Add extra bill')}</p>
-          <p className="text-[12px] text-ink-faint">{t('Spot order or add-on bill')}</p>
+        <Link to="/field/upload?mode=extra" className="panel-interactive flex items-start gap-3 p-3.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink">
+            <IconPlus size={16} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-medium">{t('Add extra bill')}</p>
+            <p className="text-[12px] text-ink-faint">{t('Spot order or add-on bill')}</p>
+          </div>
         </Link>
       </div>
 

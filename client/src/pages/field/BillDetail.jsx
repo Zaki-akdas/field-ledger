@@ -7,8 +7,9 @@ import { money, MODE_LABEL, dateLabel } from '../../lib/format.js';
 import { backLabel, originOf, originState } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, Card, ErrorNote, Field, Input, KeyValue, Loading, Money, Pill, SectionTitle, Select, Sheet, StatusPill,
+  Btn, Card, CopyButton, ErrorNote, Field, Input, KeyValue, Loading, Money, Pill, SectionTitle, Select, Sheet, StatusPill,
 } from '../../components/ui.jsx';
+import { IconMessage, IconPhone } from '../../components/icons.jsx';
 import AttachmentPhoto from '../../components/AttachmentPhoto.jsx';
 import { FieldHeader } from '../../components/FieldLayout.jsx';
 
@@ -97,7 +98,14 @@ export default function BillDetail() {
       <FieldHeader title={back ? t('Bill · opened from {label}', { label: t(backLabel(back)) }) : t('Bill')} back={back ?? '/field/bills'} backState={back ? { back } : undefined} />
 
       <Card className="p-4">
-        <p className="num text-[15.5px] font-medium">{bill.invoice_no}</p>
+        <div className="flex items-center gap-1">
+          <p className="num text-[15.5px] font-medium">{bill.invoice_no}</p>
+          <CopyButton
+            value={bill.invoice_no}
+            label={t('Copy invoice number')}
+            onCopied={() => push(t('Copied {invoice}', { invoice: bill.invoice_no }), 'success')}
+          />
+        </div>
         <h2 className="mt-0.5 text-[19px] font-semibold leading-tight tracking-tight">{bill.shop_name}</h2>
         <p className="mt-0.5 text-[13px] text-ink-soft">
           {[bill.shop_area, bill.shop_owner && t('Owner: {name}', { name: bill.shop_owner })].filter(Boolean).join(' · ')}
@@ -109,6 +117,35 @@ export default function BillDetail() {
           <Pill tone="neutral">{dateLabel(bill.bill_date)}</Pill>
           {bill.is_extra && <Pill tone="ink">{t('Extra bill')}</Pill>}
         </div>
+        {bill.shop_phone && (() => {
+          const digits = String(bill.shop_phone).replace(/\D/g, '');
+          const waDigits = digits.length === 10 ? `91${digits}` : digits;
+          const waText = encodeURIComponent(
+            `Namaste ${bill.shop_name}, friendly reminder for invoice ${bill.invoice_no}${balance > 0.5 ? ` — balance due ₹${money(balance)}` : ''}. Thank you!`,
+          );
+          return (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <a
+                href={`tel:${bill.shop_phone}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-line-strong"
+              >
+                <IconPhone size={14} />
+                {t('Call')} <span className="num text-ink-soft">{bill.shop_phone}</span>
+              </a>
+              {balance > 0.5 && waDigits.length >= 10 && (
+                <a
+                  href={`https://wa.me/${waDigits}?text=${waText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-settled/30 bg-settled-tint px-3 text-[12.5px] font-medium text-settled-deep transition-colors hover:border-settled"
+                >
+                  <IconMessage size={14} />
+                  {t('WhatsApp reminder')}
+                </a>
+              )}
+            </div>
+          );
+        })()}
         {bill.is_extra && bill.extra_note && (
           <p className="mt-2 text-[12.5px] text-ink-soft">{bill.extra_note}</p>
         )}

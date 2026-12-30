@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/context.jsx';
 import { todayISO, money, dateLabel } from '../../lib/format.js';
 import { originState } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
-import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, Pill, StatusPill, cx } from '../../components/ui.jsx';
+import { Btn, Chips, EmptyState, ErrorNote, Input, Loading, Pill, ProgressBar, StatusPill, cx } from '../../components/ui.jsx';
 import { FieldHeader, QueuedList } from '../../components/FieldLayout.jsx';
 
 const ORDER = { partial: 0, pending: 1, delivered: 2, cancelled: 3 };
@@ -147,32 +147,45 @@ export default function Bills({ mode = 'all' }) {
       />
 
       {!collectOnly && !loading && (data?.bills || []).length > 0 && (
-        <div className="mb-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:gap-2.5" aria-label={scope === 'today' ? t("Today's summary") : t('Overall summary')}>
-          <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">
-              {scope === 'today' ? t("Today's billed") : t('Overall billed')}
-            </p>
-            <p className="num mt-1 text-[17px] leading-none font-semibold sm:text-[19px]">₹{money(summary.billed)}</p>
-            <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
-              {summary.count === 1 ? t('1 bill') : t('{count} bills', { count: summary.count })}{summary.cancelled ? ` · ${t('{count} cancelled', { count: summary.cancelled })}` : ''}
-            </p>
+        <div className="mb-3 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:gap-2.5" aria-label={scope === 'today' ? t("Today's summary") : t('Overall summary')}>
+            <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">
+                {scope === 'today' ? t("Today's billed") : t('Overall billed')}
+              </p>
+              <p className="num mt-1 text-[17px] leading-none font-semibold sm:text-[19px]">₹{money(summary.billed)}</p>
+              <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
+                {summary.count === 1 ? t('1 bill') : t('{count} bills', { count: summary.count })}{summary.cancelled ? ` · ${t('{count} cancelled', { count: summary.cancelled })}` : ''}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Collected')}</p>
+              <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.collected > 0 ? 'text-settled' : ''}`}>
+                ₹{money(summary.collected)}
+              </p>
+              <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">{scopeLabel}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Outstanding')}</p>
+              <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.outstanding > 0.5 ? 'text-attention' : ''}`}>
+                ₹{money(summary.outstanding)}
+              </p>
+              <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
+                {t('{count} open', { count: counts.open })}{summary.outstanding <= 0.5 ? ` ${t('· all closed')}` : ''}
+              </p>
+            </div>
           </div>
-          <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Collected')}</p>
-            <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.collected > 0 ? 'text-settled' : ''}`}>
-              ₹{money(summary.collected)}
-            </p>
-            <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">{scopeLabel}</p>
-          </div>
-          <div className="rounded-xl border border-line bg-surface px-3 py-2.5 sm:px-3.5 sm:py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint sm:text-[10.5px]">{t('Outstanding')}</p>
-            <p className={`num mt-1 text-[17px] leading-none font-semibold sm:text-[19px] ${summary.outstanding > 0.5 ? 'text-attention' : ''}`}>
-              ₹{money(summary.outstanding)}
-            </p>
-            <p className="num mt-1.5 text-[10.5px] leading-tight text-ink-faint sm:text-[11.5px]">
-              {t('{count} open', { count: counts.open })}{summary.outstanding <= 0.5 ? ` ${t('· all closed')}` : ''}
-            </p>
-          </div>
+          {summary.count > 0 && (
+            <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11.5px]">
+                <span className="font-medium text-ink-soft">{t('Route progress')}</span>
+                <span className="num font-semibold text-ink">
+                  {counts.delivered}/{summary.count} {t('delivered')} · {Math.round((counts.delivered / summary.count) * 100)}%
+                </span>
+              </div>
+              <ProgressBar value={counts.delivered} max={summary.count} tone={counts.open === 0 ? 'settled' : 'settled'} />
+            </div>
+          )}
         </div>
       )}
 
@@ -209,7 +222,12 @@ export default function Bills({ mode = 'all' }) {
               key={b.id}
               to={`/field/bills/${b.id}`}
               state={originState(collectOnly ? '/field/collect' : '/field/bills')}
-              className="flex items-center gap-3 border-b border-line px-3.5 py-3.5 last:border-0 active:bg-paper min-h-[60px]"
+              className={cx(
+                'flex items-center gap-3 border-b border-l-[3px] border-b-line px-3.5 py-3.5 last:border-b-0 transition-colors hover:bg-paper/50 active:bg-paper min-h-[60px]',
+                b.status === 'delivered' ? 'border-l-settled'
+                  : b.status === 'partial' || b.status === 'cancelled' ? 'border-l-attention'
+                    : 'border-l-transparent',
+              )}
             >
               <div className="min-w-0 flex-1">
                 <p className={cx('truncate text-[15px] font-medium', b.status === 'cancelled' && 'line-through text-ink-soft')}>

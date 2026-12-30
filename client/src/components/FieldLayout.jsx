@@ -5,7 +5,8 @@ import { useApi, useDarkMode } from '../lib/hooks.js';
 import { useRealtime } from '../lib/realtime.js';
 import { todayISO, money } from '../lib/format.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
-import { cx, Money, Spinner, RefreshButton } from './ui.jsx';
+import { cx, Money, ProgressBar, Spinner, RefreshButton } from './ui.jsx';
+import { IconMoon, IconSun } from './icons.jsx';
 
 const NAV = [
   { to: '/field/bills', label: 'Bills', icon: 'M4 6h16M4 12h16M4 18h10' },
@@ -217,16 +218,17 @@ export default function FieldLayout() {
               className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
               aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
             >
-              {dark ? (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              )}
+              {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
             </button>
             <RefreshButton label={t('Refresh data')} className="h-8 w-8" />
             <span className="hidden sm:inline text-[12px] text-ink-soft">{user?.name}</span>
           </div>
         </div>
+        {billed > 0 && (
+          <div className="mx-auto max-w-[560px] px-3 pb-1.5 sm:px-4 lg:max-w-[760px]">
+            <ProgressBar value={collected} max={billed} tone={allCollected ? 'settled' : 'settled'} />
+          </div>
+        )}
       </header>
 
       {banner && (
@@ -266,22 +268,25 @@ export default function FieldLayout() {
               key={item.to}
               to={item.to}
               className={({ isActive }) => cx(
-                'anim-press flex-1 flex flex-col items-center justify-center gap-1 text-[11.5px] font-medium transition-colors min-h-[48px] touch-target',
+                'anim-press flex-1 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11.5px] font-medium transition-colors min-h-[48px] touch-target',
                 isActive
-                  ? 'text-ink ring-1 ring-inset ring-ink/25 lg:px-3 lg:pt-2 lg:pb-3'
-                  : 'text-ink-faint hover:text-ink-soft lg:px-3 lg:pt-2 lg:pb-3',
+                  ? 'text-ink lg:px-3 lg:pt-2 lg:pb-2.5'
+                  : 'text-ink-faint hover:text-ink-soft lg:px-3 lg:pt-2 lg:pb-2.5',
               )}
             >
               {({ isActive }) => (
                 <>
-                  <span className={cx('relative flex items-center justify-center', isActive && 'text-settled')}>
+                  <span className={cx(
+                    'relative flex h-7 w-12 items-center justify-center rounded-full transition-colors',
+                    isActive ? 'bg-settled-tint text-settled-deep' : 'text-ink-faint',
+                  )}
+                  >
                     <NavIcon path={item.icon} />
                     {item.to === '/field/collect' && openNavCount > 0 && (
-                      <span className="num absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-attention px-1 text-[10px] font-semibold text-white">
+                      <span className="num absolute right-1 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-attention px-1 text-[10px] font-semibold text-white">
                         {openNavCount}
                       </span>
-                    )
-                  }
+                    )}
                   </span>
                   {t(item.label)}
                 </>

@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, SyncProvider, ToastProvider, useAuth } from './lib/context.jsx';
 import { useI18n } from './lib/i18n.jsx';
@@ -8,33 +9,33 @@ import RotatePassword from './pages/RotatePassword.jsx';
 import FieldLayout from './components/FieldLayout.jsx';
 import AdminLayout from './components/AdminLayout.jsx';
 
-import StartDay from './pages/field/StartDay.jsx';
-import Bills from './pages/field/Bills.jsx';
-import BillDetail from './pages/field/BillDetail.jsx';
-import Collect from './pages/field/Collect.jsx';
-import CancelBill from './pages/field/CancelBill.jsx';
-import Shortage from './pages/field/Shortage.jsx';
-import FieldUpload from './pages/field/Upload.jsx';
-import Me from './pages/field/Me.jsx';
-import EndDay from './pages/field/EndDay.jsx';
+const StartDay = lazy(() => import('./pages/field/StartDay.jsx'));
+const Bills = lazy(() => import('./pages/field/Bills.jsx'));
+const BillDetail = lazy(() => import('./pages/field/BillDetail.jsx'));
+const Collect = lazy(() => import('./pages/field/Collect.jsx'));
+const CancelBill = lazy(() => import('./pages/field/CancelBill.jsx'));
+const Shortage = lazy(() => import('./pages/field/Shortage.jsx'));
+const FieldUpload = lazy(() => import('./pages/field/Upload.jsx'));
+const Me = lazy(() => import('./pages/field/Me.jsx'));
+const EndDay = lazy(() => import('./pages/field/EndDay.jsx'));
 
-import Reconciliation from './pages/admin/Reconciliation.jsx';
-import BankRecon from './pages/admin/BankRecon.jsx';
-import Salesmen from './pages/admin/Salesmen.jsx';
-import Attendance from './pages/admin/Attendance.jsx';
-import SalesmanDetail from './pages/admin/SalesmanDetail.jsx';
-import CollectionReport from './pages/admin/CollectionReport.jsx';
-import AdminBills from './pages/admin/Bills.jsx';
-import PendingBills from './pages/admin/PendingBills.jsx';
-import Cancellations from './pages/admin/Cancellations.jsx';
-import Shortages from './pages/admin/Shortages.jsx';
-import CashRollup from './pages/admin/CashRollup.jsx';
-import AdminUpload from './pages/admin/Upload.jsx';
-import Shops from './pages/admin/Shops.jsx';
-import Trash from './pages/admin/Trash.jsx';
-import Audit from './pages/admin/Audit.jsx';
-import Errors from './pages/admin/Errors.jsx';
-import System from './pages/admin/System.jsx';
+const Reconciliation = lazy(() => import('./pages/admin/Reconciliation.jsx'));
+const BankRecon = lazy(() => import('./pages/admin/BankRecon.jsx'));
+const Salesmen = lazy(() => import('./pages/admin/Salesmen.jsx'));
+const Attendance = lazy(() => import('./pages/admin/Attendance.jsx'));
+const SalesmanDetail = lazy(() => import('./pages/admin/SalesmanDetail.jsx'));
+const CollectionReport = lazy(() => import('./pages/admin/CollectionReport.jsx'));
+const AdminBills = lazy(() => import('./pages/admin/Bills.jsx'));
+const PendingBills = lazy(() => import('./pages/admin/PendingBills.jsx'));
+const Cancellations = lazy(() => import('./pages/admin/Cancellations.jsx'));
+const Shortages = lazy(() => import('./pages/admin/Shortages.jsx'));
+const CashRollup = lazy(() => import('./pages/admin/CashRollup.jsx'));
+const AdminUpload = lazy(() => import('./pages/admin/Upload.jsx'));
+const Shops = lazy(() => import('./pages/admin/Shops.jsx'));
+const Trash = lazy(() => import('./pages/admin/Trash.jsx'));
+const Audit = lazy(() => import('./pages/admin/Audit.jsx'));
+const Errors = lazy(() => import('./pages/admin/Errors.jsx'));
+const System = lazy(() => import('./pages/admin/System.jsx'));
 
 function Guard({ children, role }) {
   const { user, loading } = useAuth();
@@ -93,6 +94,7 @@ export default function App() {
     <AuthProvider>
       <ToastProvider>
         <SyncProvider>
+          <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/rotate-password" element={<RotatePassword />} />
@@ -139,6 +141,7 @@ export default function App() {
 
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </SyncProvider>
       </ToastProvider>
     </AuthProvider>

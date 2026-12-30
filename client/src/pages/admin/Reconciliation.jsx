@@ -5,15 +5,37 @@ import { useRange } from '../../components/AdminLayout.jsx';
 import { money, MODE_LABEL, dayLabel, dateLabel } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Card, ErrorNote, Loading, Money, ResponsiveTable, SectionTitle, Variance, col, cx,
+  Card, ErrorNote, Money, ProgressBar, ResponsiveTable, SectionTitle, Skeleton, Variance, col, cx,
 } from '../../components/ui.jsx';
+import { DailyTrendChart, ModeBreakdownBar } from '../../components/CollectionCharts.jsx';
+import { IconArrowRight, IconAlertTriangle, IconCheck } from '../../components/icons.jsx';
 
 function Hero({ label, value, tone = 'ink', sub, subTone = 'text-ink-faint' }) {
   return (
-    <div className="flex-1 min-w-0 border-b border-line px-4 py-3.5 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0 sm:px-5 sm:py-4 sm:first:pl-0 lg:px-7">
-      <p className="text-[11.5px] font-medium uppercase tracking-[0.12em] text-ink-faint">{label}</p>
-      <p className={cx('num mt-1.5 text-[28px] leading-none font-medium sm:text-[34px]', tone)}>{value}</p>
+    <div className="flex-1 min-w-0 border-b border-line px-4 py-4 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0 sm:px-5 sm:py-5 lg:px-7">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{label}</p>
+      <p className={cx('num mt-2 text-[28px] leading-none font-semibold tracking-tight sm:text-[34px]', tone)}>{value}</p>
       <p className={cx('num mt-2 text-[11.5px] leading-relaxed sm:text-[12px]', subTone)}>{sub}</p>
+    </div>
+  );
+}
+
+function ReconciliationSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <Card className="p-5">
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-9 w-36" /><Skeleton className="h-3 w-48" /></div>
+          <div className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-9 w-36" /><Skeleton className="h-3 w-48" /></div>
+          <div className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-9 w-36" /><Skeleton className="h-3 w-48" /></div>
+        </div>
+        <Skeleton className="mt-5 h-2.5 w-full rounded-full" />
+      </Card>
+      <Card className="p-5"><Skeleton className="h-[150px] w-full" /></Card>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Card className="p-5"><Skeleton className="h-[210px] w-full" /></Card>
+        <Card className="p-5"><Skeleton className="h-[210px] w-full" /></Card>
+      </div>
     </div>
   );
 }
@@ -26,11 +48,18 @@ export default function Reconciliation() {
   const { data, loading, error } = useApi(`/admin/reconciliation?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`);
   const salesmen = useApi('/salesmen');
 
-  if (loading) return <Loading label={t('Reconciling…')} />;
+  if (loading) return <ReconciliationSkeleton />;
   if (error) return <ErrorNote>{error.message}</ErrorNote>;
   const r = data;
 
   const settledPct = r.expected > 0 ? Math.round((r.actual / r.expected) * 100) : 100;
+  const salesmanRows = (salesmen.data?.salesmen || []).map((s) => ({
+    ...s,
+    row: (data.salesmen || []).find((x) => x.id === s.id),
+  }));
+  const topVariance = [...salesmanRows]
+    .filter((s) => s.row && s.row.variance > 1)
+    .sort((a, b) => b.row.variance - a.row.variance)[0];
 
   return (
     <div className="space-y-6">
@@ -68,11 +97,12 @@ export default function Reconciliation() {
                 : t('Collected more than expected — check the entries')}
           />
         </div>
-        {/* Grid alignment (usability audit #4): this strip sits under the
-            three-column hero above, so its content mirrors that rhythm —
-            metadata spans the first two columns, the drill-down links land
-            in the third, where the Variance figure they explain sits. */}
-        <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line bg-paper/60 px-4 py-2.5 sm:grid-cols-3 sm:px-5 lg:px-7">
+
+        <div className="border-t border-line bg-paper/45 px-4 py-3 sm:px-5 lg:px-7">
+          <ModeBreakdownBar byMode={r.by_mode} expected={r.expected} actual={r.actual} />
+        </div>
+
+        <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line bg-paper/75 px-4 py-2.5 sm:grid-cols-3 sm:px-5 lg:px-7">
           <p className="text-[12.5px] text-ink-soft sm:col-span-2">
             {t('{bills} bills · {cancelled} cancelled · {period}', {
               bills: r.bill_count,
@@ -80,12 +110,50 @@ export default function Reconciliation() {
               period: from === to ? dateLabel(from) : `${dateLabel(from)} → ${dateLabel(to)}`,
             })}
           </p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] sm:justify-end">
-            <Link to="/admin/cash" className="font-medium text-ink underline underline-offset-4">{t('Cash denominations')}</Link>
-            <Link to="/admin/salesmen" className="font-medium text-ink underline underline-offset-4">{t('Per salesman')}</Link>
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px] sm:justify-end">
+            <Link to="/admin/cash" className="font-medium text-ink underline underline-offset-4 hover:text-settled">{t('Cash denominations')}</Link>
+            <Link to="/admin/salesmen" className="font-medium text-ink underline underline-offset-4 hover:text-settled">{t('Per salesman')}</Link>
           </div>
         </div>
-      </Card>        {/* Equal columns: the mode and day tables have similar density, so a
+      </Card>
+
+      {topVariance ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-attention/30 bg-attention-tint px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-attention">
+              <IconAlertTriangle size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-semibold text-attention-deep">
+                {t('Highest variance: {name}', { name: topVariance.name })}
+                <span className="num ml-2 font-medium text-ink">₹{money(topVariance.row.variance)}</span>
+              </p>
+              <p className="num text-[12px] text-ink-soft">
+                {topVariance.code} · {t('Collected')} ₹{money(topVariance.row.collected)} / ₹{money(topVariance.row.expected)}
+              </p>
+            </div>
+          </div>
+          <Link
+            to={`/admin/salesmen/${topVariance.id}?from=${from}&to=${to}`}
+            state={adminOriginState('/admin')}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-attention/35 bg-surface px-3 py-1.5 text-[12.5px] font-medium text-attention-deep transition-colors hover:bg-paper"
+          >
+            {t('Inspect route')}
+            <IconArrowRight size={14} />
+          </Link>
+        </div>
+      ) : r.expected > 0 && Math.abs(r.variance) < 1 ? (
+        <div className="flex items-center gap-3 rounded-xl border border-settled/30 bg-settled-tint px-4 py-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-settled">
+            <IconCheck size={16} />
+          </span>
+          <p className="text-[13.5px] font-medium text-settled-deep">
+            {t('Reconciled — every rupee in this period is matched and accounted for.')}
+          </p>
+        </div>
+      ) : null}
+
+      <DailyTrendChart days={r.days || []} />        {/* Equal columns: the mode and day tables have similar density, so a
           50/50 split reads balanced — the earlier 1fr/300px split starved the
           day table and left dead whitespace mid-page (usability audit #4). */}
       <div className="grid gap-5 xl:grid-cols-2">
@@ -152,6 +220,16 @@ export default function Reconciliation() {
             col('Expected', (s) => (s.row ? <Money value={s.row.expected} /> : '—'), 'right', 'grid'),
             col('Collected', (s) => (s.row ? <Money value={s.row.collected} /> : '—'), 'right', 'grid'),
             col('Variance', (s) => (s.row ? <Variance value={s.row.variance} /> : '—'), 'right', 'grid'),
+            col('Progress', (s) => {
+              if (!s.row || s.row.expected <= 0) return '—';
+              const pct = Math.min(100, Math.round((s.row.collected / s.row.expected) * 100));
+              return (
+                <div className="flex min-w-[96px] items-center gap-2">
+                  <ProgressBar value={s.row.collected} max={s.row.expected} tone={pct >= 99 ? 'settled' : 'attention'} />
+                  <span className="num w-9 text-right text-[11.5px] text-ink-soft">{pct}%</span>
+                </div>
+              );
+            }, null, null, null, 'hidden lg:table-cell'),
             col('Bills', (s) => s.row?.bill_count ?? '—', 'right'),
             col('Day', (s) => (s.row?.day_ended ? t('Ended {time}', { time: s.row.day_ended }) : s.row?.day_started ? t('Started {time}', { time: s.row.day_started }) : t('Not started'))),
             // Affordance: the row opens the salesman's detail — say so on every
@@ -160,7 +238,7 @@ export default function Reconciliation() {
               <span aria-hidden="true" className="text-ink-faint">›</span>
             ), 'right'),
           ]}
-          rows={(salesmen.data?.salesmen || []).map((s) => ({ ...s, row: (data.salesmen || []).find((x) => x.id === s.id) }))}
+          rows={salesmanRows}
           empty={
             // Empty state (usability audit #11): a CTA belongs in the empty
             // region itself — the drill-down button no longer floats beside

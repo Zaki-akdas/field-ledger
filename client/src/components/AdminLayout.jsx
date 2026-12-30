@@ -8,29 +8,58 @@ import { useDarkMode } from '../lib/hooks.js';
 import { useRealtime } from '../lib/realtime.js';
 import { useApi } from '../lib/hooks.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
-import { Btn, cx, Field, Input, IconBtn, Select, Sheet, Spinner, Money, RefreshButton } from './ui.jsx';
+import { BrandMark, Btn, cx, Field, Input, IconBtn, Select, Sheet, Spinner, Money, RefreshButton } from './ui.jsx';
+import CommandPalette from './CommandPalette.jsx';
+import {
+  IconAlertTriangle, IconBanknote, IconBug, IconClock, IconDownload, IconHistory,
+  IconHourglass, IconLandmark, IconLogout, IconMoon, IconReceipt, IconReport,
+  IconScale, IconSearch, IconServer, IconStore, IconSun, IconTrash, IconUpload,
+  IconUsers, IconXCircle,
+} from './icons.jsx';
 
 const RangeContext = createContext(null);
 export const useRange = () => useContext(RangeContext);
 
-const NAV = [
-  { to: '/admin', label: 'Reconciliation', end: true, badge: null },
-  { to: '/admin/collection', label: 'Collection report' },
-  { to: '/admin/salesmen', label: 'Salesmen' },
-  { to: '/admin/attendance', label: 'Attendance' },
-  { to: '/admin/shops', label: 'Shops' },
-  { to: '/admin/bills', label: 'Bills' },
-  { to: '/admin/pending', label: 'Pending bills' },
-  { to: '/admin/cancellations', label: 'Cancellations' },
-  { to: '/admin/shortages', label: 'Shortages & returns' },
-  { to: '/admin/cash', label: 'Cash rollup' },
-  { to: '/admin/bank', label: 'Bank' },
-  { to: '/admin/upload', label: 'Upload bills' },
-  { to: '/admin/trash', label: 'Trash' },
-  { to: '/admin/audit', label: 'Audit log' },
-  { to: '/admin/errors', label: 'Errors' },
-  { to: '/admin/system', label: 'System' },
+const NAV_GROUPS = [
+  {
+    title: 'Overview',
+    items: [
+      { to: '/admin', label: 'Reconciliation', end: true, Icon: IconScale, group: 'Overview' },
+      { to: '/admin/collection', label: 'Collection report', Icon: IconReport, group: 'Overview' },
+      { to: '/admin/pending', label: 'Pending bills', Icon: IconHourglass, group: 'Overview' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { to: '/admin/salesmen', label: 'Salesmen', Icon: IconUsers, group: 'Operations' },
+      { to: '/admin/attendance', label: 'Attendance', Icon: IconClock, group: 'Operations' },
+      { to: '/admin/shops', label: 'Shops', Icon: IconStore, group: 'Operations' },
+      { to: '/admin/bills', label: 'Bills', Icon: IconReceipt, group: 'Operations' },
+      { to: '/admin/upload', label: 'Upload bills', Icon: IconUpload, group: 'Operations' },
+    ],
+  },
+  {
+    title: 'Money & adjustments',
+    items: [
+      { to: '/admin/cash', label: 'Cash rollup', Icon: IconBanknote, group: 'Money & adjustments' },
+      { to: '/admin/bank', label: 'Bank', Icon: IconLandmark, group: 'Money & adjustments' },
+      { to: '/admin/cancellations', label: 'Cancellations', Icon: IconXCircle, group: 'Money & adjustments' },
+      { to: '/admin/shortages', label: 'Shortages & returns', Icon: IconAlertTriangle, group: 'Money & adjustments' },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { to: '/admin/trash', label: 'Trash', Icon: IconTrash, group: 'System' },
+      { to: '/admin/audit', label: 'Audit log', Icon: IconHistory, group: 'System' },
+      { to: '/admin/errors', label: 'Errors', Icon: IconBug, group: 'System' },
+      { to: '/admin/system', label: 'System', Icon: IconServer, group: 'System' },
+    ],
+  },
 ];
+
+const NAV = NAV_GROUPS.flatMap((g) => g.items);
 
 // Unread-error badge: remembers how far the admin has reviewed the error log
 // (the newest report id at the time the Errors page was open) so the sidebar
@@ -245,11 +274,17 @@ function SystemHealth({ health, refreshing, compact = false }) {
   );
 }
 
-function ActiveBadge() {
+function OpenBillsBadge({ count, active = false }) {
   const { t } = useI18n();
   return (
-    <span className="ml-1.5 num rounded-full bg-settled-tint px-1.5 py-0.5 text-[10.5px] font-semibold text-settled">
-      {t('Active')}
+    <span
+      className={cx(
+        'num shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold leading-none',
+        active ? 'bg-paper/20 text-paper' : 'bg-attention-tint text-attention-deep',
+      )}
+      aria-label={t('{count} open bills', { count })}
+    >
+      {count > 999 ? '999+' : count}
     </span>
   );
 }
@@ -284,6 +319,7 @@ export default function AdminLayout() {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetReason, setResetReason] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const onErrorsPage = location.pathname.startsWith('/admin/errors');
   const unreadErrors = useUnreadErrors(onErrorsPage);
   const { health, refreshing } = useSystemHealth();
@@ -291,6 +327,19 @@ export default function AdminLayout() {
   // Live updates — subscribe so pages can react to data changes (badge counts etc.)
   useRealtime();
   const { data: pendingSummary, loading: pendingLoading } = useApi('/admin/bills/pending-summary');
+  const salesmenList = useApi('/salesmen');
+
+  // Ctrl+K / Cmd+K opens the quick-jump command palette anywhere in admin.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const today = todayISO();
   const from = params.get('from') || shiftISO(today, -6);
@@ -344,63 +393,93 @@ export default function AdminLayout() {
       <div className="min-h-full lg:flex lg:items-start">
         {/* Sidebar — pinned on desktop: sticks to the viewport while the
             content column scrolls. The nav gets its own scroll region so all
-            ten links stay reachable on short screens. Mobile is unchanged. */}
-        <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-[236px] lg:shrink-0 lg:border-r lg:border-line lg:bg-surface lg:flex lg:flex-col lg:overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 lg:block lg:py-5">
-            <div>
-              <p className="text-[15px] font-semibold tracking-tight">{t('Field Ledger')}</p>
-              <p className="hidden lg:block text-[11.5px] text-ink-faint">{t('Back office')}</p>
-            </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+            sections stay reachable on short screens. Mobile uses horizontal pills. */}
+        <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-[248px] lg:shrink-0 lg:border-r lg:border-line lg:bg-surface lg:flex lg:flex-col lg:overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 lg:block lg:py-4">
+            <Link to="/admin" className="flex items-center gap-2.5">
+              <BrandMark size="sm" />
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold leading-tight tracking-tight">{t('Field Ledger')}</p>
+                <p className="hidden lg:block text-[11px] font-medium uppercase tracking-[0.1em] text-ink-faint">{t('Back office')}</p>
+              </div>
+            </Link>
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 lg:hidden">
               <SystemHealth health={health} refreshing={refreshing} compact />
+              <IconBtn label={t('Quick jump')} onClick={() => setPaletteOpen(true)} className="!h-8 !w-8 shrink-0">
+                <IconSearch size={16} />
+              </IconBtn>
               <LangToggle className="shrink-0" />
               <IconBtn label={dark ? t('Switch to light mode') : t('Switch to dark mode')} onClick={toggleDark} className="!h-8 !w-8 shrink-0">
-                {dark ? (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                )}
+                {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
               </IconBtn>
               <span className="hidden min-[480px]:inline text-[12px] text-ink-soft">{user?.name}</span>
-              {/* The 320px mobile strip has no room for padded button chrome —
-                  keep it compact and shrinkable here; the styled quiet actions
-                  live in the desktop sidebar footer (usability audit #6). */}
               <button type="button" onClick={logout} className="whitespace-nowrap text-[12px] text-ink-faint underline hover:text-ink">{t('Sign out')}</button>
             </div>
           </div>
-          <nav className="stagger flex gap-0.5 overflow-x-auto px-2 py-2 no-scrollbar snap-x-scroll contain-scroll lg:block lg:flex-1 lg:space-y-0.5 lg:overflow-y-auto lg:px-2 lg:py-3" aria-label={t('Admin sections')}>
+
+          {/* Mobile: horizontal scrollable pills */}
+          <nav className="flex gap-1 overflow-x-auto px-2 py-2 no-scrollbar snap-x-scroll contain-scroll lg:hidden" aria-label={t('Admin sections')}>
             {NAV.map((item) => {
               const isActive = item.end
                 ? location.pathname === item.to
                 : location.pathname.startsWith(item.to);
+              const NavIcon = item.Icon;
+              const openCount = item.to === '/admin/pending' ? (pendingSummary?.total?.open || 0) : 0;
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.end}
                   aria-current={isActive ? 'page' : undefined}
-                className={() => cx(
-                  'snap-start block whitespace-nowrap rounded-lg px-3 py-2.5 min-h-[40px] text-[13.5px] font-medium transition-colors lg:whitespace-normal lg:min-h-0 lg:py-2',
-                  isActive ? 'bg-ink text-paper shadow-sm' : 'text-ink-soft hover:bg-paper hover:text-ink',
-                )}
+                  className={cx(
+                    'snap-start inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 min-h-[38px] text-[13px] font-medium transition-colors',
+                    isActive ? 'bg-ink text-paper shadow-sm' : 'text-ink-soft hover:bg-paper hover:text-ink',
+                  )}
                 >
-                  <span className="flex items-center gap-2.5">
-                    {isActive ? (
-                      <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-settled" aria-hidden="true" />
-                    ) : (
-                      <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-line-strong" aria-hidden="true" />
-                    )}
-                    <span className="flex-1">{t(item.label)}</span>
-                    {item.to === '/admin/errors' && unreadErrors > 0 ? (
-                      <UnreadBadge count={unreadErrors} />
-                    ) : null}
-                    {isActive && pendingSummary?.total?.open != null && pendingSummary.total.open > 0 ? (
-                      <ActiveBadge />
-                    ) : null}
-                  </span>
+                  <NavIcon size={14} className={isActive ? 'text-paper/85' : 'text-ink-faint'} />
+                  <span>{t(item.label)}</span>
+                  {item.to === '/admin/errors' && unreadErrors > 0 ? <UnreadBadge count={unreadErrors} /> : null}
+                  {openCount > 0 ? <OpenBillsBadge count={openCount} active={isActive} /> : null}
                 </NavLink>
               );
             })}
+          </nav>
+
+          {/* Desktop: grouped vertical sidebar navigation */}
+          <nav className="hidden lg:block lg:flex-1 lg:overflow-y-auto lg:px-2.5 lg:py-3 lg:space-y-4" aria-label={t('Admin sections')}>
+            {NAV_GROUPS.map((grp) => (
+              <div key={grp.title}>
+                <p className="mb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
+                  {t(grp.title)}
+                </p>
+                <div className="space-y-0.5">
+                  {grp.items.map((item) => {
+                    const isActive = item.end
+                      ? location.pathname === item.to
+                      : location.pathname.startsWith(item.to);
+                    const NavIcon = item.Icon;
+                    const openCount = item.to === '/admin/pending' ? (pendingSummary?.total?.open || 0) : 0;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.end}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={cx(
+                          'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors',
+                          isActive ? 'bg-ink text-paper shadow-sm' : 'text-ink-soft hover:bg-paper hover:text-ink',
+                        )}
+                      >
+                        <NavIcon size={16} className={cx('shrink-0', isActive ? 'text-settled' : 'text-ink-faint')} />
+                        <span className="flex-1 truncate">{t(item.label)}</span>
+                        {item.to === '/admin/errors' && unreadErrors > 0 ? <UnreadBadge count={unreadErrors} /> : null}
+                        {openCount > 0 ? <OpenBillsBadge count={openCount} active={isActive} /> : null}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
           {/* Mobile: factory reset lives here because the sidebar footer is desktop-only.
               Right-aligned utility link — it must not read as a page-level action. */}
@@ -431,25 +510,23 @@ export default function AdminLayout() {
                 </p>
               </Link>
             ) : null}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-faint">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-faint">
               <button
                 type="button"
                 onClick={toggleDark}
-                className="flex items-center gap-1.5 text-ink-faint hover:text-ink transition-colors"
+                className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-ink-faint hover:bg-paper hover:text-ink transition-colors"
               >
-                {dark ? (
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                )}
+                {dark ? <IconSun size={14} /> : <IconMoon size={14} />}
                 {dark ? t('Light mode') : t('Dark mode')}
               </button>
               <LangToggle variant="quiet" />
             </div>
             <button type="button" onClick={logout} className={cx(QUIET_ACTION, 'mt-1 w-full text-[12.5px] text-ink-faint hover:text-ink')}>
+              <IconLogout size={14} />
               {t('Sign out')}
             </button>
             <button type="button" onClick={() => { setResetWord(''); setResetPassword(''); setResetReason(''); setResetOpen(true); }} className={cx(QUIET_ACTION, 'mt-1 w-full text-[11.5px] text-attention hover:bg-attention-tint')}>
+              <IconTrash size={13} />
               {t('Factory reset')}
             </button>
           </div>
@@ -469,13 +546,24 @@ export default function AdminLayout() {
                   </p>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="hidden lg:inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[12.5px] text-ink-faint transition-colors hover:border-line-strong hover:text-ink"
+                  aria-label={t('Quick jump')}
+                >
+                  <IconSearch size={14} />
+                  <span>{t('Quick jump…')}</span>
+                  <kbd className="num rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] font-medium text-ink-faint">Ctrl K</kbd>
+                </button>
+
                 {report && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Btn size="sm" onClick={() => runExport('xlsx')} disabled={!!exporting}>
-                      {exporting === 'xlsx' ? <Spinner /> : null} Excel
+                      {exporting === 'xlsx' ? <Spinner /> : <IconDownload size={14} />} Excel
                     </Btn>
                     <Btn size="sm" onClick={() => runExport('pdf')} disabled={!!exporting}>
-                      {exporting === 'pdf' ? <Spinner /> : null} PDF
+                      {exporting === 'pdf' ? <Spinner /> : <IconDownload size={14} />} PDF
                     </Btn>
                   </div>
                 )}
@@ -562,6 +650,19 @@ export default function AdminLayout() {
           <Input value={resetReason} onChange={(e) => setResetReason(e.target.value)} placeholder={t('e.g. End of season — starting a fresh book')} maxLength={300} />
         </Field>
       </Sheet>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        navItems={NAV}
+        salesmen={salesmenList.data?.salesmen || []}
+        from={from}
+        to={to}
+        dark={dark}
+        toggleDark={toggleDark}
+        hasReport={Boolean(report)}
+        onExport={runExport}
+      />
 
     </RangeContext.Provider>
   );

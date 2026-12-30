@@ -7,7 +7,7 @@ import { api } from '../../lib/api.js';
 import { money, dateLabel, STATUS_LABEL } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import {
-  Btn, Chips, DeleteSheet, ErrorNote, Input, Loading, Money, Pill, PurgeSheet, ResponsiveTable, Select, col,
+  Btn, Card, Chips, DeleteSheet, ErrorNote, Input, Loading, Money, Pill, PurgeSheet, ResponsiveTable, Select, col,
 } from '../../components/ui.jsx';
 import BillEditSheet from '../../components/BillEditSheet.jsx';
 
@@ -74,6 +74,13 @@ export default function Bills() {
     };
   }, [data]);
 
+  const stats = useMemo(() => {
+    const live = bills.filter((b) => !b.cancelled_at);
+    const billed = live.reduce((a, b) => a + Number(b.amount || 0), 0);
+    const collected = live.reduce((a, b) => a + Number(b.collected_amount || 0), 0);
+    const outstanding = live.reduce((a, b) => a + Math.max(0, Number(b.amount || 0) - Number(b.short_amount || 0) - Number(b.collected_amount || 0)), 0);
+    return { billed, collected, outstanding, cancelled: bills.length - live.length };
+  }, [bills]);
   const total = bills.reduce((a, b) => a + b.amount, 0);
 
   /* ---- selection ---- */
@@ -214,6 +221,27 @@ export default function Bills() {
           { value: 'extra', label: t('Extra'), count: counts.extra },
         ]}
       />
+
+      {!loading && !error && bills.length > 0 && (
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Card className="px-3.5 py-2.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Live bills')}</p>
+            <p className="num mt-1 text-[17px] font-semibold leading-none">{bills.length - stats.cancelled}</p>
+          </Card>
+          <Card className="px-3.5 py-2.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Billed')}</p>
+            <p className="num mt-1 text-[17px] font-semibold leading-none"><Money value={stats.billed} /></p>
+          </Card>
+          <Card className="px-3.5 py-2.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Collected')}</p>
+            <p className="num mt-1 text-[17px] font-semibold leading-none text-settled"><Money value={stats.collected} /></p>
+          </Card>
+          <Card className="px-3.5 py-2.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">{t('Balance')}</p>
+            <p className="num mt-1 text-[17px] font-semibold leading-none text-attention"><Money value={stats.outstanding} /></p>
+          </Card>
+        </div>
+      )}
 
       {loading ? <Loading label={t('Loading bills…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
         <ResponsiveTable

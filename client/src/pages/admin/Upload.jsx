@@ -137,7 +137,7 @@ export default function Upload() {
             </Field>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-            <Field label={t('Date handling')}>
+            <Field label={t('Date handling')} hint={t('Choose "Override all rows" to keep an entire dispatch load on one date.')}>
               <Select value={useFileDate ? 'file' : 'route'} onChange={(e) => setUseFileDate(e.target.value === 'file')}>
                 <option value="file">{t('Use Date column from file (fallback to Bill date above)')}</option>
                 <option value="route">{t('Override all rows with Bill date above')}</option>

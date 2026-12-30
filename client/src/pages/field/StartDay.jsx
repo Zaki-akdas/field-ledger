@@ -60,6 +60,7 @@ export default function StartDay() {
 
   const session = sessionData?.session;
   const baseline = sessionData?.baseline;
+  const activeRoute = sessionData?.active_route;
   const started = Boolean(session?.started_at);
   const ended = Boolean(session?.ended_at);
   const hasTodayBills = Boolean(baseline && baseline.bill_count > 0);
@@ -133,6 +134,20 @@ export default function StartDay() {
                     left: baseline.bill_count - closedCount,
                   })}
                 </p>
+              </div>
+            )}
+            {activeRoute && activeRoute.earlier_open_count > 0 && (
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-attention/30 bg-attention-tint px-3 py-2.5 text-[12.5px]">
+                <span className="min-w-0 text-ink">
+                  <strong className="num text-attention-deep">+₹{money(activeRoute.earlier_open_amount)}</strong>{' '}
+                  {t('{count} earlier open bills · Total route ₹{total}', {
+                    count: activeRoute.earlier_open_count,
+                    total: money(activeRoute.open_amount),
+                  })}
+                </span>
+                <Link to="/field/bills" state={{ scope: 'all' }} className="shrink-0 font-semibold text-attention-deep underline underline-offset-4">
+                  {t('View all {count}', { count: activeRoute.open_count })}
+                </Link>
               </div>
             )}
           </>

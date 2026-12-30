@@ -18,9 +18,12 @@ const HEADER_RULES = {
     /order\s*no/i,
   ],
   amount: [
-    /^(total\s*amount|bill\s*amount|net\s*amount|invoice\s*amount|amount)$/i,
-    /^(?!.*(received|paid|balance|due|tax|unit\s*price)).*(total|net|bill|invoice).*amount/i,
-    /^(?!.*(received|paid|balance|due|tax|unit\s*price)).*(amount|value|net|total)/i,
+    // Always prioritize Invoice Amt / Invoice Amount first (never Total Outs.).
+    /^(invoice\s*amt\.?|invoice\s*amount|inv\.?\s*amt\.?|inv\.?\s*amount)$/i,
+    /^(?!.*(outs|received|paid|balance|due|tax|unit\s*price)).*inv(?:oice)?\s*(?:amt|amount)/i,
+    /^(total\s*amount|bill\s*amount|net\s*amount|amount)$/i,
+    /^(?!.*(outs|received|paid|balance|due|tax|unit\s*price)).*(total|net|bill|invoice).*amount/i,
+    /^(?!.*(outs|received|paid|balance|due|tax|unit\s*price)).*(amount|value|net|total)/i,
   ],
   bill_date: [
     /^(date|bill\s*date|invoice\s*date|dt)$/i,

@@ -118,7 +118,7 @@ export default function Upload() {
         <>
           <Card className="mb-3 p-3.5">
             <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-              <Field label={t('Dates in sheet')}>
+              <Field label={t('Dates in sheet')} hint={t('Pick "Book all onto route date" to keep a whole load together.')}>
                 <Select value={useFileDate ? 'file' : 'route'} onChange={(e) => setUseFileDate(e.target.value === 'file')}>
                   <option value="file">{t('Use Date column from file')}</option>
                   <option value="route">{t('Book all onto route date')}</option>

@@ -22,7 +22,7 @@ const BAD_PDF = () => {
 };
 
 const NO_BILLS = () => {
-  const err = new Error("No bills found in that PDF. Upload a Collection Report (Bill Wise) PDF with Bill No., Party, and Net Amt columns.");
+  const err = new Error("No bills found in that PDF. Upload a Collection Report (Bill Wise) PDF with Bill No., Party, and Invoice Amt columns.");
   err.status = 400;
   return err;
 };
@@ -402,7 +402,7 @@ async function parseTabularPdf(raw, { billDate, useFileDate }) {
     if (/^total$/i.test(b.sno) || /^total$/i.test(b.invoiceNo)) return;
     if (!b.invoiceNo) { skipped.push({ row: b.sno || 0, invoice_no: '', reason: 'No bill number found on this row.' }); return; }
     if (!b.shopName) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'No customer name for this row.' }); return; }
-    if (!Number.isFinite(b.amount) || b.amount <= 0) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'No net amount for this bill in the PDF.' }); return; }
+    if (!Number.isFinite(b.amount) || b.amount <= 0) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'No invoice amount for this bill in the PDF.' }); return; }
     if (b.amount > MAX_BILL_AMOUNT) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: `Amount looks invalid (${b.amount}) — check this row in the PDF.` }); return; }
     if (seen.has(b.invoiceNo)) { skipped.push({ row: b.sno || 0, invoice_no: b.invoiceNo, reason: 'This invoice number appears twice in the same file.' }); return; }
     seen.add(b.invoiceNo);
@@ -548,7 +548,7 @@ async function parseStreamPdf(raw, { billDate, useFileDate }) {
     }
 
     if (!shopName) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No customer name for this row.' }); continue; }
-    if (!Number.isFinite(amount) || amount <= 0) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No net amount for this bill in the PDF.' }); continue; }
+    if (!Number.isFinite(amount) || amount <= 0) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'No invoice amount for this bill in the PDF.' }); continue; }
     if (amount > MAX_BILL_AMOUNT) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: `Amount looks invalid (${amount}) — check this row in the PDF.` }); continue; }
     if (seen.has(r.invoiceNo)) { skipped.push({ row: r.sno, invoice_no: r.invoiceNo, reason: 'This invoice number appears twice in the same file.' }); continue; }
     seen.add(r.invoiceNo);

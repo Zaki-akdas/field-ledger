@@ -1136,6 +1136,10 @@ const HI = {
   '{count} near-expiry batches to push first': 'पहले निकालने हेतु {count} निकट-एक्सपायरी बैच',
   '₹{value} at risk · {critical} expiring in ≤30 days': '₹{value} जोखिम में · {critical} बैच ≤30 दिनों में एक्सपायर',
   'Near expiry': 'निकट एक्सपायरी',
+  '+{n} earlier · total ₹{total}': '+{n} पुराने · कुल ₹{total}',
+  '{count} earlier open bills · Total route ₹{total}': '{count} पुराने खुले बिल · कुल रूट ₹{total}',
+  'View all {count}': 'सभी {count} देखें',
+  '{count} earlier open bills (₹{amt}) not in Today · Full total ₹{total}': '{count} पुराने खुले बिल (₹{amt}) आज की सूची में नहीं · पूरा कुल ₹{total}',
 };
 
 export default HI;

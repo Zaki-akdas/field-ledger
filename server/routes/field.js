@@ -167,15 +167,29 @@ router.post('/bills/pending', handle(async (req, res) => {
 
 router.get('/session/today', handle(async (req, res) => {
   const date = req.query.date || todayISO();
-  const rows = await billRows({ from: date, to: date, salesmanId: req.user.id });
-  const session = await q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [req.user.id, date]);
+  const [rows, allRows, session] = await Promise.all([
+    billRows({ from: date, to: date, salesmanId: req.user.id }),
+    billRows({ salesmanId: req.user.id }),
+    q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [req.user.id, date]),
+  ]);
+  const liveAll = allRows.filter((b) => b.status !== 'cancelled');
+  const openAll = liveAll.filter((b) => b.status === 'pending' || b.status === 'partial');
+  const earlierOpen = openAll.filter((b) => b.bill_date !== date);
   res.json({
     session: session || null,
     baseline: {
       date,
       bill_count: rows.length,
-      amount: round2(rows.reduce((a, b) => a + b.amount, 0)),
+      amount: round2(rows.filter((b) => b.status !== 'cancelled').reduce((a, b) => a + b.amount, 0)),
       done: rows.filter((b) => b.status === 'delivered' || b.status === 'cancelled').length,
+    },
+    active_route: {
+      bill_count: liveAll.length,
+      amount: round2(liveAll.reduce((a, b) => a + b.amount, 0)),
+      open_count: openAll.length,
+      open_amount: round2(openAll.reduce((a, b) => a + b.balance, 0)),
+      earlier_open_count: earlierOpen.length,
+      earlier_open_amount: round2(earlierOpen.reduce((a, b) => a + b.balance, 0)),
     },
   });
 }));
@@ -334,6 +348,7 @@ router.get('/me/dashboard', handle(async (req, res) => {
       count: openRoute.length,
       amount: round2(openRoute.reduce((a, b) => a + b.balance, 0)),
       bill_count: allBills.length,
+      billed: round2(allBills.filter((b) => b.status !== 'cancelled').reduce((a, b) => a + b.amount, 0)),
     },
   });
 }));

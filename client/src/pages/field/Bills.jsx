@@ -53,8 +53,15 @@ export default function Bills({ mode = 'all' }) {
 
   const path = scope === 'today' ? `/bills?from=${today}&to=${today}` : '/bills';
   const { data, loading, error } = useApi(path);
-  const allFallback = useApi(scope === 'today' && !loading && (data?.bills || []).length === 0 ? '/bills' : null);
-  const otherDateBills = scope === 'today' ? (allFallback.data?.bills || []) : [];
+  const allFallback = useApi(scope === 'today' ? '/bills' : null);
+  const otherDateBills = scope === 'today'
+    ? (allFallback.data?.bills || []).filter((b) => b.bill_date !== today && b.status !== 'cancelled')
+    : [];
+  const earlierOpen = otherDateBills.filter((b) => b.status === 'pending' || b.status === 'partial');
+  const earlierOpenAmt = earlierOpen.reduce((a, b) => a + Number(b.balance || 0), 0);
+  const allLiveTotal = (allFallback.data?.bills || [])
+    .filter((b) => b.status !== 'cancelled')
+    .reduce((a, b) => a + Number(b.amount || 0), 0);
 
   const bills = useMemo(() => {
     let rows = data?.bills || [];
@@ -184,6 +191,24 @@ export default function Bills({ mode = 'all' }) {
                 </span>
               </div>
               <ProgressBar value={counts.delivered} max={summary.count} tone={counts.open === 0 ? 'settled' : 'settled'} />
+            </div>
+          )}
+          {scope === 'today' && earlierOpen.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-attention/30 bg-attention-tint px-3.5 py-2.5 text-[12.5px]">
+              <span className="min-w-0 text-ink">
+                {t('{count} earlier open bills (₹{amt}) not in Today · Full total ₹{total}', {
+                  count: earlierOpen.length,
+                  amt: money(earlierOpenAmt),
+                  total: money(allLiveTotal),
+                })}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className="shrink-0 font-semibold text-attention-deep underline underline-offset-4"
+              >
+                {t('Show all dates')}
+              </button>
             </div>
           )}
         </div>

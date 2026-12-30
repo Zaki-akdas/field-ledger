@@ -73,6 +73,8 @@ export default function FieldLayout() {
   const collected = usingOpenRoute ? (data?.activity?.collected ?? 0) : (data?.collected ?? 0);
   const due = usingOpenRoute ? (data?.open_route?.amount ?? 0) : (data?.pending?.amount ?? 0);
   const pendingCount = usingOpenRoute ? (data?.open_route?.count ?? 0) : ((data?.bills?.pending || 0) + (data?.bills?.partial || 0));
+  const earlierOpenCount = usingOpenRoute ? 0 : Math.max(0, (data?.open_route?.count || 0) - pendingCount);
+  const totalRouteDue = data?.open_route?.amount ?? due;
   const deliveredCount = data?.bills?.delivered ?? 0;
   const openNavCount = data?.open_route?.count ?? ((data?.bills?.pending || 0) + (data?.bills?.partial || 0));
   // A subtle green tick once everything on today's book has come in — only
@@ -183,6 +185,14 @@ export default function FieldLayout() {
                   <span><span className={pendingCount > 0 ? 'text-attention-deep font-medium' : ''}>{pendingCount}</span> {t('pending')}</span>
                   <span aria-hidden>·</span>
                   <span><span className="font-medium">{deliveredCount}</span> {t('delivered')}</span>
+                  {earlierOpenCount > 0 && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span className="font-medium text-attention-deep">
+                        {t('+{n} earlier · total ₹{total}', { n: earlierOpenCount, total: money(totalRouteDue) })}
+                      </span>
+                    </>
+                  )}
                 </>
               )}
               <svg

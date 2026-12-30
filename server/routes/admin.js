@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import path from 'node:path';
-import { reconcile, cashRollup, round2, q1, q, hasAttendanceCols } from '../db.js';
+import {
+  reconcile, reconcileByDay, reconcileBySalesman, emptyReconcile,
+  cashRollup, round2, q1, q, hasAttendanceCols,
+} from '../db.js';
 import { assignBills } from '../mutations.js';
 import { requireAuth, requireRole, verifyPassword } from '../auth.js';
 import { todayISO, isoDaysAgo } from '../dates.js';
@@ -36,17 +39,24 @@ function rangeOf(req) {
 async function salesmanRows({ from, to, salesmanId }) {
   const where = salesmanId ? 'AND u.id = $1' : '';
   const args = salesmanId ? [salesmanId] : [];
+  const today = todayISO();
   const people = await q(`SELECT id, code, name, phone FROM users u WHERE u.role = 'salesman' AND u.active = 1 ${where} ORDER BY u.code`, args);
-  // Per-salesman work is independent — run it in parallel against the shared
-  // pool (transaction-mode pooler multiplexes these over few backends).
-  return Promise.all(people.map(async (p) => {
-    const [r, session, lastCol, todayBills] = await Promise.all([
-      reconcile({ from, to, salesmanId: p.id }),
-      q1('SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date = $2', [p.id, todayISO()]),
-      q1('SELECT MAX(created_at) AS t FROM collections WHERE salesman_id = $1', [p.id]),
-      q1('SELECT COUNT(*)::int AS n FROM bills WHERE salesman_id = $1 AND bill_date = $2', [p.id, todayISO()]),
-    ]);
-    const hasTodayBills = (todayBills?.n || 0) > 0;
+  if (people.length === 0) return [];
+
+  // Bulk grouped queries: constant round-trips regardless of team size.
+  const recMap = await reconcileBySalesman({ from, to, salesmanId });
+  const sessions = await q('SELECT * FROM day_sessions WHERE work_date = $1', [today]);
+  const lastCols = await q('SELECT salesman_id, MAX(created_at) AS t FROM collections GROUP BY salesman_id');
+  const todayBillsRows = await q('SELECT salesman_id, COUNT(*)::int AS n FROM bills WHERE bill_date = $1 GROUP BY salesman_id', [today]);
+
+  const sessMap = new Map(sessions.map((s) => [s.salesman_id, s]));
+  const lastMap = new Map(lastCols.map((c) => [c.salesman_id, c.t]));
+  const billCntMap = new Map(todayBillsRows.map((b) => [b.salesman_id, b.n]));
+
+  return people.map((p) => {
+    const r = recMap.get(p.id) || emptyReconcile();
+    const session = sessMap.get(p.id);
+    const hasTodayBills = (billCntMap.get(p.id) || 0) > 0;
     const rawSource = session?.attendance_source || null;
     const attendanceSource = rawSource
       || (session?.started_at && hasTodayBills ? 'both'
@@ -68,9 +78,9 @@ async function salesmanRows({ from, to, salesmanId }) {
       day_ended: istHHMM(session?.ended_at),
       attendance_status: attendanceSource ? 'present' : 'absent',
       attendance_source: attendanceSource,
-      last_activity: lastCol?.t || null,
+      last_activity: lastMap.get(p.id) || null,
     };
-  }));
+  });
 }
 
 router.get('/reconciliation', async (req, res, next) => {
@@ -85,14 +95,13 @@ router.get('/reconciliation', async (req, res, next) => {
     for (let d = new Date(start); d <= end && dates.length < 400; d.setUTCDate(d.getUTCDate() + 1)) {
       dates.push(d.toISOString().slice(0, 10));
     }
-    // Period total, per-day rows and per-salesman rows are independent — the
-    // day/salesman dimensions run concurrently instead of 20+ round trips.
-    const [totals, dayResults, salesmen] = await Promise.all([
+    // Single grouped scan for the whole date range instead of N per-day queries.
+    const [totals, dayMap, salesmen] = await Promise.all([
       reconcile({ from, to, salesmanId }),
-      Promise.all(dates.map((day) => reconcile({ from: day, to: day, salesmanId }))),
+      reconcileByDay({ from, to, salesmanId }),
       salesmanRows({ from, to, salesmanId }),
     ]);
-    const days = dayResults.map((r, i) => ({ date: dates[i], ...r }));
+    const days = dates.map((date) => ({ date, ...(dayMap.get(date) || emptyReconcile()) }));
     res.json({
       range: { from, to },
       ...totals,

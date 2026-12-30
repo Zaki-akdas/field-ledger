@@ -12,6 +12,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <link rel="serviceworker" href="/sw.js" />
     <meta
       name="description"
       content="Field Ledger — bill delivery, cash and invoice reconciliation for FMCG distribution."
@@ -20,6 +21,15 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Static registration hint for PWA scanners (PWABuilder) while skipping
+      // local Vite dev hosts so hot reload never fights a cached worker.
+      if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

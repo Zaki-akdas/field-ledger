@@ -57,13 +57,26 @@ pool.on('error', (err) => {
  */
 export const requestStore = new AsyncLocalStorage();
 
+// Per-client promise chain so concurrent Promise.all(...) queries sharing the
+// single request-scoped transaction execute sequentially on that pg.Client.
+// Eliminates pg@8 DeprecationWarning ("Calling client.query() when the client
+// is already executing a query") and prevents crashes in pg@9.0.
+const clientQueues = new WeakMap();
+function runSerialized(client, sql, params) {
+  if (!client || client === pool) return (client || pool).query(sql, params);
+  const prev = clientQueues.get(client) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => client.query(sql, params));
+  clientQueues.set(client, next.then(() => {}, () => {}));
+  return next;
+}
+
 async function setRlsContext(client, user) {
   if (!user) return;
   // Supabase JWT-claim model: request.jwt.claims is the exact GUC PostgREST
   // derives from a request JWT, so app queries and PostgREST authorize from
   // the same claims. The RLS helpers (tools/setup-rls.js) parse this JSON.
   const claims = JSON.stringify({ sub: String(user.id), role: user.role || '' });
-  await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [claims]);
+  await runSerialized(client, `SELECT set_config('request.jwt.claims', $1, true)`, [claims]);
 }
 
 /**
@@ -117,9 +130,9 @@ export async function finalizeRequest(forceRollback = false, { throwOnCommitErro
   if (!client) return;
   const shouldRollback = forceRollback || ctx.rollback;
   try {
-    await client.query(shouldRollback ? 'ROLLBACK' : 'COMMIT');
+    await runSerialized(client, shouldRollback ? 'ROLLBACK' : 'COMMIT');
   } catch (err) {
-    try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+    try { await runSerialized(client, 'ROLLBACK'); } catch { /* connection already gone */ }
     if (!shouldRollback && throwOnCommitError) throw err;
   } finally {
     client.release();
@@ -137,13 +150,13 @@ export async function withSavepoint(fn) {
   const client = await ensureRequestClient();
   if (!client) return fn();
   const sp = `sp_${ctx.spSeq = (ctx.spSeq || 0) + 1}`;
-  await client.query(`SAVEPOINT ${sp}`);
+  await runSerialized(client, `SAVEPOINT ${sp}`);
   try {
     const out = await fn();
-    await client.query(`RELEASE SAVEPOINT ${sp}`);
+    await runSerialized(client, `RELEASE SAVEPOINT ${sp}`);
     return out;
   } catch (err) {
-    try { await client.query(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* connection gone */ }
+    try { await runSerialized(client, `ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* connection gone */ }
     throw err;
   }
 }
@@ -155,7 +168,7 @@ export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 10
 /** Convenience: run a query and return rows. Runs on the request transaction. */
 export async function q(sql, params = [], client = null) {
   const target = client || (await ensureRequestClient()) || pool;
-  const { rows } = await target.query(sql, params);
+  const { rows } = await runSerialized(target, sql, params);
   return rows;
 }
 
@@ -168,7 +181,7 @@ export async function q1(sql, params = [], client = null) {
 /** Convenience: run an INSERT/UPDATE/DELETE and return the result. */
 export async function qx(sql, params = [], client = null) {
   const target = client || (await ensureRequestClient()) || pool;
-  return target.query(sql, params);
+  return runSerialized(target, sql, params);
 }
 
 /**
@@ -353,46 +366,133 @@ export async function reconcile({ from, to, salesmanId } = {}) {
   };
 }
 
-/** True once collections has the change-return columns (migrated via schema.sql). */
-export async function hasCollectionChangeCols(client = null) {
+/**
+ * Grouped reconciliation over a dimension ('day' or 'salesman') in just 2 SQL
+ * queries instead of 2 × N round-trips.
+ */
+async function reconcileGrouped({ from, to, salesmanId, groupBy }) {
+  const params = [];
+  const billWhere = [];
+  let idx = 1;
+  if (from) { billWhere.push(`b.bill_date >= $${idx++}`); params.push(from); }
+  if (to) { billWhere.push(`b.bill_date <= $${idx++}`); params.push(to); }
+  if (salesmanId) { billWhere.push(`b.salesman_id = $${idx}`); params.push(salesmanId); }
+  const col = groupBy === 'salesman' ? 'salesman_id' : 'bill_date';
+  const bw = billWhere.length ? 'WHERE ' + billWhere.join(' AND ') : '';
+  const whereFor = (alias) => (billWhere.length ? 'WHERE ' + billWhere.map((w) => w.replace(/\bb\./g, `${alias}.`)).join(' AND ') : '');
+
+  const billRowsAgg = await q(`
+    SELECT b.${col} AS k,
+      COUNT(*)::int AS bill_count,
+      COALESCE(SUM(b.amount::numeric), 0)::float8 AS billed
+    FROM bills b ${bw}
+    GROUP BY b.${col}`, params);
+
+  const adjRows = await q(`
+    SELECT 'cancel' AS kind, b2.${col} AS k, COALESCE(SUM(c.amount::numeric), 0)::float8 AS amt, COUNT(*)::int AS cnt
+    FROM cancellations c JOIN bills b2 ON b2.id = c.bill_id
+    ${whereFor('b2')}
+    GROUP BY b2.${col}
+    UNION ALL
+    SELECT 'short' AS kind, b3.${col} AS k, COALESCE(SUM(s.amount::numeric), 0)::float8 AS amt, 0 AS cnt
+    FROM short_items s JOIN bills b3 ON b3.id = s.bill_id
+    ${whereFor('b3')}
+    GROUP BY b3.${col}`, params);
+
+  const modeRows = await q(`
+    SELECT b5.${col} AS k, co.mode, COALESCE(SUM(co.amount::numeric), 0)::float8 AS amount
+    FROM collections co JOIN bills b5 ON b5.id = co.bill_id
+    ${whereFor('b5')}
+    GROUP BY b5.${col}, co.mode`, params);
+
+  const map = new Map();
+  const ensure = (k) => {
+    if (!map.has(k)) {
+      map.set(k, {
+        bill_count: 0, cancelled_count: 0, billed: 0, cancelled_amount: 0, short_amount: 0,
+        by_mode: { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0 },
+      });
+    }
+    return map.get(k);
+  };
+  for (const r of billRowsAgg) {
+    const e = ensure(r.k);
+    e.bill_count = r.bill_count;
+    e.billed = round2(r.billed);
+  }
+  for (const r of adjRows) {
+    const e = ensure(r.k);
+    if (r.kind === 'cancel') { e.cancelled_amount = round2(r.amt); e.cancelled_count = r.cnt; }
+    else e.short_amount = round2(r.amt);
+  }
+  for (const r of modeRows) {
+    const e = ensure(r.k);
+    if (r.mode in e.by_mode) e.by_mode[r.mode] = round2(r.amount);
+  }
+  const out = new Map();
+  for (const [k, e] of map.entries()) {
+    const expected = round2(e.billed - e.cancelled_amount - e.short_amount);
+    const actual = round2(e.by_mode.cash + e.by_mode.online + e.by_mode.cheque + e.by_mode.credit_note + e.by_mode.cash_discount);
+    out.set(k, { ...e, expected, actual, variance: round2(expected - actual) });
+  }
+  return out;
+}
+
+export const emptyReconcile = () => ({
+  bill_count: 0,
+  cancelled_count: 0,
+  billed: 0,
+  cancelled_amount: 0,
+  short_amount: 0,
+  expected: 0,
+  actual: 0,
+  variance: 0,
+  by_mode: { cash: 0, online: 0, cheque: 0, credit_note: 0, cash_discount: 0 },
+});
+
+export function reconcileByDay({ from, to, salesmanId } = {}) {
+  return reconcileGrouped({ from, to, salesmanId, groupBy: 'day' });
+}
+
+export function reconcileBySalesman({ from, to, salesmanId } = {}) {
+  return reconcileGrouped({ from, to, salesmanId, groupBy: 'salesman' });
+}
+
+// Cache schema-capability checks in memory once verified true (columns never
+// disappear after migration). Negative results re-check after 30s.
+const schemaFlagCache = new Map();
+async function checkSchemaCols(cacheKey, table, cols, client = null) {
+  const cached = schemaFlagCache.get(cacheKey);
+  if (cached?.value === true) return true;
+  if (cached && Date.now() - cached.at < 30_000) return cached.value;
+  const placeholders = cols.map((_, i) => `$${i + 2}`).join(',');
   const row = await q1(
     `SELECT COUNT(*)::int AS n
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name = 'collections'
-       AND column_name IN ('tendered_amount', 'change_returned', 'change_mode')`,
-    [],
+       AND table_name = $1
+       AND column_name IN (${placeholders})`,
+    [table, ...cols],
     client,
   );
-  return row?.n === 3;
+  const value = row?.n === cols.length;
+  schemaFlagCache.set(cacheKey, { value, at: Date.now() });
+  return value;
+}
+
+/** True once collections has the change-return columns (migrated via schema.sql). */
+export function hasCollectionChangeCols(client = null) {
+  return checkSchemaCols('col_change', 'collections', ['tendered_amount', 'change_returned', 'change_mode'], client);
 }
 
 /** True once bills has the extra-bill columns (migrated via schema.sql). */
-export async function hasBillExtraCols(client = null) {
-  const row = await q1(
-    `SELECT COUNT(*)::int AS n
-     FROM information_schema.columns
-     WHERE table_schema = 'public'
-       AND table_name = 'bills'
-       AND column_name IN ('is_extra', 'extra_note')`,
-    [],
-    client,
-  );
-  return row?.n === 2;
+export function hasBillExtraCols(client = null) {
+  return checkSchemaCols('bill_extra', 'bills', ['is_extra', 'extra_note'], client);
 }
 
 /** True once day_sessions has the attendance tracking columns (migrated via schema.sql). */
-export async function hasAttendanceCols(client = null) {
-  const row = await q1(
-    `SELECT COUNT(*)::int AS n
-     FROM information_schema.columns
-     WHERE table_schema = 'public'
-       AND table_name = 'day_sessions'
-       AND column_name IN ('attendance_source', 'punched_at', 'bill_marked_at')`,
-    [],
-    client,
-  );
-  return row?.n === 3;
+export function hasAttendanceCols(client = null) {
+  return checkSchemaCols('attendance', 'day_sessions', ['attendance_source', 'punched_at', 'bill_marked_at'], client);
 }
 
 /** Cash denomination roll-up, filtered by collection date (bank-deposit view). */

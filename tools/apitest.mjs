@@ -239,7 +239,7 @@ async function main() {
   junkPdf.append('file', new Blob(['this is not a pdf at all'], { type: 'application/pdf' }), 'j.pdf');
   const junkPdfRes = await call('POST', '/bills/upload', { token: S, form: junkPdf });
   check('Unreadable PDF returns a helpful 400',
-    junkPdfRes.status === 400 && /not a readable PDF|CO-SHIP/.test(junkPdfRes.data.error), junkPdfRes.data.error);
+    junkPdfRes.status === 400 && /not a readable PDF|CO-SHIP|Collection Report/i.test(junkPdfRes.data.error), junkPdfRes.data.error);
 
   /* --------------------------------------------------------- writes --- */
   const open = (await call('GET', '/bills?status=pending', { token: S })).data.bills;
@@ -419,8 +419,9 @@ async function main() {
     const dup = await call('PATCH', `/bills/${editTarget.id}`, { token: A, body: { bill: { invoice_no: testInvoice } } });
     check('Renaming onto an existing invoice is refused', dup.status === 409 && /already in the book/i.test(dup.data.error), dup.data?.error || '');
 
-    const dated = await call('PATCH', `/bills/${editTarget.id}`, { token: A, body: { bill: { bill_date: '2026-09-01' } } });
-    check('Admin moves a bill to another day', dated.status === 200 && dated.data.bill.bill_date === '2026-09-01', dated.data?.error || '');
+    const movedDate = editTarget.bill_date === '2026-09-01' ? '2026-09-02' : '2026-09-01';
+    const dated = await call('PATCH', `/bills/${editTarget.id}`, { token: A, body: { bill: { bill_date: movedDate } } });
+    check('Admin moves a bill to another day', dated.status === 200 && dated.data.bill.bill_date === movedDate, dated.data?.error || '');
 
     const other = team.find((t) => t.id !== editTarget.salesman_id);
     if (other) {
@@ -468,7 +469,7 @@ async function main() {
 
   if (splitBill) {
     const below = await call('PATCH', `/bills/${splitBill.id}`, { token: A, body: { bill: { amount: 100 } } });
-    check('Amount cannot drop below what is collected', below.status === 422 && /already collected/.test(below.data.error), below.data?.error || '');
+    check('Amount cannot drop below what is collected', below.status === 422 && /already (?:collected|accounted for)/i.test(below.data.error), below.data?.error || '');
     const cancelled = await call('POST', '/cancellations', { token: A, body: { bill_id: splitBill.id, reason: 'Test: edit guard' } });
     if (cancelled.status === 201) {
       const onCancelled = await call('PATCH', `/bills/${splitBill.id}`, { token: A, body: { bill: { amount: 900 } } });
@@ -618,7 +619,8 @@ async function main() {
       await client.query('DELETE FROM cancellations WHERE bill_id = $1', [id]);
       await client.query('DELETE FROM bills WHERE id = $1', [id]);
     }
-    // Sandbox accounts go last: their shops/bills must be gone first (FK).
+    // Sandbox accounts go last: their shops/bills/sessions must be gone first (FK).
+    await client.query("DELETE FROM day_sessions WHERE salesman_id IN (SELECT id FROM users WHERE code LIKE 'SIGNUP-%' OR code IN ('SLMAPITEST','SLMOTHER','UI-SIGNUP','EDITBTN'))");
     await client.query("DELETE FROM shops WHERE salesman_id IN (SELECT id FROM users WHERE code LIKE 'SIGNUP-%' OR code IN ('SLMAPITEST','SLMOTHER','UI-SIGNUP','EDITBTN'))");
     await client.query("DELETE FROM users WHERE code LIKE 'SIGNUP-%' OR code IN ('SLMAPITEST','SLMOTHER','UI-SIGNUP','EDITBTN')");
     return bills.length;

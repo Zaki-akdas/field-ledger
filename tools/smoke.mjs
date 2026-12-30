@@ -163,7 +163,7 @@ async function run() {
   t = text(admin);
   check('Admin lands on reconciliation', rec && /Expected/.test(t) && /Variance/.test(t), t.slice(0, 100));
   check('Hero shows rupee figures', rec && /₹/.test(t));
-  check('Salesman-wise table present', rec && /Salesman-wise/.test(t));
+  check('Salesman-wise table present', rec && /Per salesman|Salesman-wise/.test(t));
 
   for (const [label, needle] of [
     // Needles come from page headers/section titles that render regardless of

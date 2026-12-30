@@ -337,7 +337,7 @@ export default function Me() {
             <Link to="/field/end" state={originState('/field/me')}><Btn variant="primary" size="lg" block>{t('End day')}</Btn></Link>
             <div className="grid grid-cols-2 gap-2.5">
               <Link to="/field/upload"><Btn size="lg" block>{t('Add bills')}</Btn></Link>
-              <Link to="/field/crd"><Btn size="lg" block>{t('CRD bills')}</Btn></Link>
+              <Link to="/field/crd"><Btn size="lg" block>{t('Old CRD & CN')}</Btn></Link>
             </div>
             <Link to="/field/upload?mode=extra" className="block"><Btn size="md" variant="secondary" block>{t('Extra bill')}</Btn></Link>
           </div>

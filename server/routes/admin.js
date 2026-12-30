@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 import { parseStatement, matchStatement, recordMatches } from '../bankImport.js';
 import { importStockCsv, getStockSummary, getEnrichedCatalog } from '../stockImport.js';
-import { listCrdBills, recordCrdPayment, unmarkBillCrd } from '../crd.js';
+import { listCrdBills, recordCrdPayment, unmarkBillCrd, createOldCrdBill, importOldCrdFile } from '../crd.js';
+import { listCreditNotes, createCreditNote, updateCreditNoteStatus, deleteCreditNote, importCreditNotesFile } from '../cn.js';
 
 export const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -889,5 +890,87 @@ router.delete('/crd-bills/:id', async (req, res, next) => {
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     next(err);
+  }
+});
+
+router.post('/crd-bills/old', async (req, res, next) => {
+  try {
+    res.status(201).json(await createOldCrdBill({ payload: req.body || {}, user: req.user }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.post('/crd-bills/import', upload.single('file'), async (req, res, next) => {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: 'Attach an Old CRD CSV or Excel file.' });
+  try {
+    res.json(await importOldCrdFile({
+      filePath: file.path,
+      filename: path.basename(file.originalname || 'old-crd.xlsx'),
+      user: req.user,
+    }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  } finally {
+    try { fs.unlinkSync(file.path); } catch { /* already gone */ }
+  }
+});
+
+/* ----------------------------------------------------- CN (credit notes) --- */
+
+router.get('/credit-notes', async (req, res, next) => {
+  try {
+    const salesmanId = num(req.query.salesmanId);
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const from = req.query.from ? String(req.query.from) : undefined;
+    const to = req.query.to ? String(req.query.to) : undefined;
+    res.json(await listCreditNotes({ salesmanId, status, from, to }));
+  } catch (err) { next(err); }
+});
+
+router.post('/credit-notes', async (req, res, next) => {
+  try {
+    res.status(201).json(await createCreditNote({ payload: req.body || {}, user: req.user }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.patch('/credit-notes/:id/status', async (req, res, next) => {
+  try {
+    res.json(await updateCreditNoteStatus({ id: Number(req.params.id), payload: req.body || {}, user: req.user }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.delete('/credit-notes/:id', async (req, res, next) => {
+  try {
+    res.json(await deleteCreditNote({ id: Number(req.params.id), user: req.user }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.post('/credit-notes/import', upload.single('file'), async (req, res, next) => {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: 'Attach a CN CSV or Excel file.' });
+  try {
+    res.json(await importCreditNotesFile({
+      filePath: file.path,
+      filename: path.basename(file.originalname || 'cn.xlsx'),
+      user: req.user,
+    }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  } finally {
+    try { fs.unlinkSync(file.path); } catch { /* already gone */ }
   }
 });

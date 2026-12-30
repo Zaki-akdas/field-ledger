@@ -6,6 +6,9 @@
 import { billRow, q, q1, round2, tx } from './db.js';
 import { todayISO } from './dates.js';
 import { HttpError } from './mutations.js';
+import {
+  findHeaderRow, findOrCreateShop, headerCol, matchSalesman, normTableDate, parseNum, parseTableFile,
+} from './cn.js';
 
 let crdSchemaReady = false;
 
@@ -174,6 +177,7 @@ export async function listCrdBills({ salesmanId, from, to } = {}) {
       age_days: ageDays,
       crd_status: crdStatus,
       is_crd: true,
+      source: r.source || 'manual',
     };
   });
 
@@ -250,4 +254,132 @@ export async function recordCrdPayment({ billId, payload = {}, user }) {
   }, user);
 
   return { bill: await billRow(bill.id) };
+}
+
+/**
+ * Create a single Old CRD bill (manual entry by Admin or Salesman).
+ * Inserted into `bills` with source='old_crd', is_crd=1, and its original
+ * bill_date so it appears in CRD bills / Pending without inflating Today's route.
+ */
+export async function createOldCrdBill({ payload = {}, user }) {
+  await ensureCrdSchema();
+  const invoiceNo = String(payload.invoice_no || payload.bill_no || '').trim();
+  if (!invoiceNo) throw new HttpError(400, 'Enter the old CRD bill number.');
+  const shopName = String(payload.shop_name || payload.name || '').trim();
+  if (!shopName) throw new HttpError(400, 'Enter the shop name.');
+  const amount = parseNum(payload.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(400, 'Enter a bill amount greater than zero.');
+  const billDate = normTableDate(payload.bill_date || payload.date) || todayISO();
+  const dueDate = normTableDate(payload.due_date) || null;
+  const note = String(payload.note || '').trim().slice(0, 300) || null;
+  const salesmanId = user.role === 'admin' && payload.salesman_id ? Number(payload.salesman_id) : user.id;
+  if (!Number.isInteger(salesmanId) || salesmanId <= 0) throw new HttpError(400, 'Select a salesman.');
+
+  const existing = await q1('SELECT id, invoice_no FROM bills WHERE lower(invoice_no) = lower($1)', [invoiceNo]);
+  if (existing) throw new HttpError(409, `Bill number ${invoiceNo} already exists.`);
+
+  const now = new Date().toISOString();
+  let billId;
+  await tx(async (client) => {
+    const shopId = await findOrCreateShop(client, shopName, salesmanId);
+    const reasonText = note ? `Old CRD — ${note}` : 'Old CRD';
+    const ins = await client.query(
+      `INSERT INTO bills (
+        invoice_no, shop_id, salesman_id, amount, bill_date, source,
+        is_crd, crd_amount, crd_due_date, crd_note, crd_marked_at,
+        pending_reason, follow_up_date, pending_noted_at
+      ) VALUES ($1,$2,$3,$4,$5,'old_crd',1,$4,$6,$7,$8,$9,$6,$8)
+      RETURNING id`,
+      [invoiceNo, shopId, salesmanId, amount, billDate, dueDate, note, now, reasonText],
+    );
+    billId = ins.rows[0].id;
+  }, user);
+
+  return { bill: await billRow(billId) };
+}
+
+/**
+ * Bulk-import Old CRD bills from a CSV or Excel sheet matching:
+ *   S.No | Date | Bill no. | Name | Salesman | Amount
+ */
+export async function importOldCrdFile({ filePath, filename = 'old-crd.xlsx', user }) {
+  await ensureCrdSchema();
+  const rows = await parseTableFile(filePath, filename);
+  if (rows.length < 2) throw new HttpError(400, 'The file is empty or missing data rows.');
+
+  const hIdx = findHeaderRow(rows, [
+    ['billno', 'invoiceno', 'invoice', 'bill'],
+    ['name', 'shop', 'shopname', 'party'],
+    ['amount', 'amt', 'balance'],
+  ]);
+  if (hIdx < 0) {
+    throw new HttpError(400, 'Could not find Old CRD headers. Expected columns: Date, Bill no., Name, Salesman, Amount.');
+  }
+  const header = rows[hIdx];
+  const iDate = headerCol(header, 'date', 'billdate');
+  const iNo = headerCol(header, 'billno', 'invoiceno', 'invoice', 'bill');
+  const iName = headerCol(header, 'name', 'shopname', 'shop', 'party');
+  const iSalesman = headerCol(header, 'salesman', 'rep', 'employee');
+  const iAmt = headerCol(header, 'amount', 'amt', 'balance', 'value');
+  const iNote = headerCol(header, 'note', 'remark', 'reason');
+
+  const salesmen = await q("SELECT id, code, name FROM users WHERE role = 'salesman' AND active = 1");
+  const existingNos = new Set((await q('SELECT lower(invoice_no) AS k FROM bills')).map((r) => r.k));
+
+  let imported = 0;
+  let skipped = 0;
+  let totalAmount = 0;
+  const errors = [];
+  const missingReps = new Set();
+  const now = new Date().toISOString();
+
+  await tx(async (client) => {
+    for (let i = hIdx + 1; i < rows.length; i += 1) {
+      const r = rows[i];
+      const invoiceNo = String(r[iNo] || '').trim();
+      const shopName = String(r[iName] || '').trim();
+      const amount = parseNum(r[iAmt]);
+      if (!invoiceNo && !shopName) continue; // blank or total row
+      if (!invoiceNo || !shopName || amount <= 0) {
+        errors.push(`Row ${i + 1}: missing bill number, shop name, or valid amount.`);
+        continue;
+      }
+      const key = invoiceNo.toLowerCase();
+      if (existingNos.has(key)) { skipped += 1; continue; }
+
+      const repLabel = iSalesman >= 0 ? String(r[iSalesman] || '').trim() : '';
+      const rep = repLabel ? matchSalesman(salesmen, repLabel) : null;
+      if (!rep) {
+        if (repLabel) missingReps.add(repLabel);
+        errors.push(`Row ${i + 1} (Bill ${invoiceNo}): salesman "${repLabel || '—'}" not found.`);
+        continue;
+      }
+
+      const billDate = (iDate >= 0 ? normTableDate(r[iDate]) : null) || todayISO();
+      const note = iNote >= 0 ? (String(r[iNote] || '').trim().slice(0, 300) || null) : null;
+      const shopId = await findOrCreateShop(client, shopName, rep.id);
+      const reasonText = note ? `Old CRD — ${note}` : 'Old CRD';
+
+      await client.query(
+        `INSERT INTO bills (
+          invoice_no, shop_id, salesman_id, amount, bill_date, source,
+          is_crd, crd_amount, crd_note, crd_marked_at, pending_reason, pending_noted_at
+        ) VALUES ($1,$2,$3,$4,$5,'old_crd',1,$4,$6,$7,$8,$7)`,
+        [invoiceNo, shopId, rep.id, amount, billDate, note, now, reasonText],
+      );
+      existingNos.add(key);
+      imported += 1;
+      totalAmount += amount;
+    }
+  }, user);
+
+  return {
+    filename,
+    imported,
+    skipped,
+    total_amount: round2(totalAmount),
+    missing_salesmen: [...missingReps],
+    errors: errors.slice(0, 25),
+    error_count: errors.length,
+  };
 }

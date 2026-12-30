@@ -4,6 +4,7 @@ import { q, q1, reconcile, cashRollup, round2, hasCollectionChangeCols, hasAtten
 import { todayISO, isoDaysAgo } from './dates.js';
 import { listAudit } from './audit.js';
 import { listCrdBills } from './crd.js';
+import { listCreditNotes } from './cn.js';
 
 const MONEY_FMT = '₹#,##,##0.00';
 
@@ -320,17 +321,44 @@ export async function buildWorkbook({ report, from, to, salesmanId, action }) {
     autosize(sum, [26, 22]);
 
     const sheet = wb.addWorksheet('CRD Bills');
-    sheet.addRow(['Bill Date', 'Invoice No', 'Shop', 'Area', 'Salesman', 'Bill Amt', 'CRD Amt', 'Paid', 'Balance', 'Due Date', 'Overdue Days', 'Status', 'Last Payment', 'Note']);
+    sheet.addRow(['Bill Date', 'Invoice No', 'Source', 'Shop', 'Area', 'Salesman', 'Bill Amt', 'CRD Amt', 'Paid', 'Balance', 'Due Date', 'Overdue Days', 'Status', 'Last Payment', 'Note']);
     for (const b of crd.bills) {
       sheet.addRow([
-        b.bill_date, b.invoice_no, b.shop_name, b.shop_area || '', `${b.salesman_code} · ${b.salesman_name}`,
+        b.bill_date, b.invoice_no, b.source === 'old_crd' ? 'Old CRD' : 'Route bill', b.shop_name, b.shop_area || '', `${b.salesman_code} · ${b.salesman_name}`,
         b.amount, b.crd_amount, b.collected_amount, b.balance, b.crd_due_date || '', b.overdue_days || 0,
         b.crd_status.toUpperCase(), b.last_payment_date || '', b.crd_note || '',
       ]);
     }
     styleHeader(sheet);
-    moneyCells(sheet, [6, 7, 8, 9]);
-    autosize(sheet, [12, 18, 28, 16, 22, 14, 14, 14, 14, 12, 12, 10, 13, 28]);
+    moneyCells(sheet, [7, 8, 9, 10]);
+    autosize(sheet, [12, 18, 12, 28, 16, 22, 14, 14, 14, 14, 12, 12, 10, 13, 28]);
+  }
+
+  if (report === 'cn') {
+    const cn = await listCreditNotes({ salesmanId, from, to });
+    const sum = wb.addWorksheet('CN Summary');
+    sum.addRow(['Credit Notes (CN) Report', from && to ? `${from} to ${to}` : 'All dates']);
+    sum.addRow(['Total CN Count', cn.summary.total_count]);
+    sum.addRow(['Unpaid CN Count', cn.summary.unpaid_count]);
+    sum.addRow(['Paid CN Count', cn.summary.paid_count]);
+    sum.addRow(['Total CN Amount', cn.summary.total_amount]);
+    sum.addRow(['Unpaid CN Amount', cn.summary.unpaid_amount]);
+    sum.addRow(['Paid CN Amount', cn.summary.paid_amount]);
+    styleHeader(sum);
+    moneyCells(sum, [2]);
+    autosize(sum, [26, 22]);
+
+    const sheet = wb.addWorksheet('Credit Notes');
+    sheet.addRow(['Date', 'CN No', 'Shop', 'Salesman', 'Amount', 'Status', 'Paid Date', 'Mode', 'Reference', 'Note']);
+    for (const r of cn.credit_notes) {
+      sheet.addRow([
+        r.cn_date, r.cn_no, r.shop_name, `${r.salesman_code} · ${r.salesman_name}`,
+        r.amount, r.status.toUpperCase(), r.paid_date || '', r.paid_mode || '', r.paid_ref || '', r.note || '',
+      ]);
+    }
+    styleHeader(sheet);
+    moneyCells(sheet, [5]);
+    autosize(sheet, [12, 14, 28, 22, 14, 10, 12, 12, 18, 28]);
   }
 
   if (report === 'reconciliation' || report === 'cancellations') {
@@ -692,6 +720,24 @@ export async function buildPdf({ report, from, to, salesmanId, action }) {
       b.crd_due_date ? (b.overdue_days > 0 ? `${b.crd_due_date} (${b.overdue_days}d)` : b.crd_due_date) : b.crd_status.toUpperCase(),
     ]);
     pdfTable(doc, ['Date', 'Invoice', 'Shop', 'Rep', 'CRD', 'Paid', 'Balance', 'Due / Status'], rows, [56, 80, 106, 46, 56, 56, 56, 68]);
+  }
+
+  if (report === 'cn') {
+    const cn = await listCreditNotes({ salesmanId, from, to });
+    doc.fontSize(9.5).fillColor('#182233').text(
+      `Credit Notes (CN): ${cn.summary.total_count} (${cn.summary.unpaid_count} unpaid, ${cn.summary.paid_count} paid)   |   Total: ${rs(cn.summary.total_amount)}   |   Unpaid: ${rs(cn.summary.unpaid_amount)}   |   Paid: ${rs(cn.summary.paid_amount)}`,
+    );
+    doc.moveDown(0.5);
+    const rows = cn.credit_notes.map((r) => [
+      r.cn_date,
+      r.cn_no,
+      r.shop_name.slice(0, 26),
+      r.salesman_name.slice(0, 16),
+      rs(r.amount),
+      r.status.toUpperCase(),
+      r.paid_date || '—',
+    ]);
+    pdfTable(doc, ['Date', 'CN No', 'Shop', 'Salesman', 'Amount', 'Status', 'Paid Date'], rows, [60, 62, 138, 78, 66, 54, 66]);
   }
 
   if (report === 'cancellations') {

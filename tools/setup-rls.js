@@ -116,7 +116,7 @@ console.log('✓ Created SECURITY DEFINER pre-auth lookups: app_find_user_by_cod
 // 2. Enable RLS on all tables
 // ────────────────────────────────────────────────────────────
 const tables = [
-  'users', 'sessions', 'shops', 'products', 'stock_batches',
+  'users', 'sessions', 'shops', 'products', 'stock_batches', 'credit_notes',
   'bills', 'bill_items', 'collections', 'cash_denominations',
   'short_items', 'cancellations', 'day_sessions',
   'bill_edits', 'bank_matches', 'trash', 'audit_log',
@@ -236,6 +236,31 @@ await c.query(`
     FOR DELETE USING (is_admin());
 `);
 console.log('✓ stock_batches policies');
+
+// ── credit_notes ──
+await c.query(`
+  CREATE POLICY "credit_notes_select_admin" ON credit_notes
+    FOR SELECT USING (is_admin());
+
+  CREATE POLICY "credit_notes_select_own" ON credit_notes
+    FOR SELECT USING (salesman_id = app_user_id());
+
+  CREATE POLICY "credit_notes_insert_admin" ON credit_notes
+    FOR INSERT WITH CHECK (is_admin());
+
+  CREATE POLICY "credit_notes_insert_own" ON credit_notes
+    FOR INSERT WITH CHECK (salesman_id = app_user_id());
+
+  CREATE POLICY "credit_notes_update_admin" ON credit_notes
+    FOR UPDATE USING (is_admin());
+
+  CREATE POLICY "credit_notes_update_own" ON credit_notes
+    FOR UPDATE USING (salesman_id = app_user_id());
+
+  CREATE POLICY "credit_notes_delete_admin" ON credit_notes
+    FOR DELETE USING (is_admin());
+`);
+console.log('✓ credit_notes policies');
 
 // ── bills ──
 await c.query(`

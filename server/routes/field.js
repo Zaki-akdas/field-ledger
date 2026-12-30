@@ -370,7 +370,8 @@ router.get('/shops', handle(async (req, res) => {
 }));
 
 import { getEnrichedCatalog, getFieldFefoAlerts } from '../stockImport.js';
-import { markBillCrd, unmarkBillCrd, listCrdBills } from '../crd.js';
+import { markBillCrd, unmarkBillCrd, listCrdBills, createOldCrdBill } from '../crd.js';
+import { listCreditNotes, createCreditNote, updateCreditNoteStatus } from '../cn.js';
 
 router.get('/products', handle(async (req, res) => {
   const rows = await getEnrichedCatalog();
@@ -402,6 +403,28 @@ router.delete('/bills/:id/crd', handle(async (req, res) => {
   if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Bill not found.' });
   const out = await unmarkBillCrd({ billId: id, user: req.user });
   res.json(out);
+}));
+
+router.post('/field/crd-bills/old', handle(async (req, res) => {
+  const out = await createOldCrdBill({ payload: req.body || {}, user: req.user });
+  res.status(201).json(out);
+}));
+
+router.get('/field/credit-notes', handle(async (req, res) => {
+  const salesmanId = req.user.role === 'admin' && req.query.salesmanId ? Number(req.query.salesmanId) : req.user.id;
+  const status = req.query.status ? String(req.query.status) : undefined;
+  res.json(await listCreditNotes({ salesmanId, status }));
+}));
+
+router.post('/field/credit-notes', handle(async (req, res) => {
+  const out = await createCreditNote({ payload: req.body || {}, user: req.user });
+  res.status(201).json(out);
+}));
+
+router.patch('/field/credit-notes/:id/status', handle(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Credit note not found.' });
+  res.json(await updateCreditNoteStatus({ id, payload: req.body || {}, user: req.user }));
 }));
 
 router.get('/salesmen', requireRole('admin'), handle(async (req, res) => {

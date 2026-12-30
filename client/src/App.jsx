@@ -29,6 +29,7 @@ const CollectionReport = lazy(() => import('./pages/admin/CollectionReport.jsx')
 const AdminBills = lazy(() => import('./pages/admin/Bills.jsx'));
 const PendingBills = lazy(() => import('./pages/admin/PendingBills.jsx'));
 const CrdBills = lazy(() => import('./pages/admin/CrdBills.jsx'));
+const CreditNotes = lazy(() => import('./pages/admin/CreditNotes.jsx'));
 const Cancellations = lazy(() => import('./pages/admin/Cancellations.jsx'));
 const Shortages = lazy(() => import('./pages/admin/Shortages.jsx'));
 const CashRollup = lazy(() => import('./pages/admin/CashRollup.jsx'));
@@ -119,7 +120,8 @@ export default function App() {
               <Route path="bills/:id/return" element={<Shortage mode="return" />} />
               <Route path="upload" element={<FieldUpload />} />
               <Route path="me" element={<Me />} />
-              <Route path="crd" element={<FieldCrdBills />} />
+              <Route path="crd" element={<FieldCrdBills key="field-crd" initialTab="crd" />} />
+              <Route path="cn" element={<FieldCrdBills key="field-cn" initialTab="cn" />} />
               <Route path="end" element={<EndDay />} />
             </Route>
 
@@ -133,6 +135,7 @@ export default function App() {
               <Route path="bills" element={<AdminBills />} />
               <Route path="pending" element={<PendingBills />} />
               <Route path="crd" element={<CrdBills />} />
+              <Route path="cn" element={<CreditNotes />} />
               <Route path="cancellations" element={<Cancellations />} />
               <Route path="shortages" element={<Shortages />} />
               <Route path="cash" element={<CashRollup />} />

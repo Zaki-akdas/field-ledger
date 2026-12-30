@@ -91,6 +91,31 @@ CREATE TABLE IF NOT EXISTS stock_batches (
 CREATE INDEX IF NOT EXISTS idx_stock_batches_exp ON stock_batches(exp_date);
 CREATE INDEX IF NOT EXISTS idx_stock_batches_cat ON stock_batches(category);
 
+CREATE TABLE IF NOT EXISTS credit_notes (
+  id SERIAL PRIMARY KEY,
+  cn_no TEXT NOT NULL UNIQUE,
+  cn_date TEXT NOT NULL,
+  shop_name TEXT NOT NULL,
+  shop_id INTEGER REFERENCES shops(id),
+  salesman_id INTEGER NOT NULL REFERENCES users(id),
+  amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid','paid')),
+  paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  paid_mode TEXT,
+  paid_date TEXT,
+  paid_ref TEXT,
+  paid_by INTEGER REFERENCES users(id),
+  note TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  client_id TEXT UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text,
+  updated_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text
+);
+
+CREATE INDEX IF NOT EXISTS idx_credit_notes_salesman ON credit_notes(salesman_id);
+CREATE INDEX IF NOT EXISTS idx_credit_notes_status ON credit_notes(status);
+CREATE INDEX IF NOT EXISTS idx_credit_notes_date ON credit_notes(cn_date);
+
 CREATE TABLE IF NOT EXISTS bills (
   id SERIAL PRIMARY KEY,
   invoice_no TEXT NOT NULL UNIQUE,

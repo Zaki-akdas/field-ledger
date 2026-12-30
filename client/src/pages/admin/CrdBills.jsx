@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useApi, useTitle } from '../../lib/hooks.js';
 import { useRange, SalesmanFilter } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
@@ -8,7 +9,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import {
   Btn, Card, Chips, EmptyState, ErrorNote, Field, Input, Loading, Money, Pill, ResponsiveTable, Select, Sheet, Spinner, col, cx,
 } from '../../components/ui.jsx';
-import { IconDownload } from '../../components/icons.jsx';
+import { IconDownload, IconUpload } from '../../components/icons.jsx';
 
 const PAY_MODES = [
   { value: 'cash', label: 'Cash' },
@@ -37,6 +38,7 @@ export default function CrdBills() {
   const { t } = useI18n();
   const { salesmanId, setSalesman } = useRange();
   const { push } = useToast();
+  const fileRef = useRef(null);
   const [filter, setFilter] = useState('open');
   const [q, setQ] = useState('');
   const [paying, setPaying] = useState(null);
@@ -45,8 +47,19 @@ export default function CrdBills() {
   const [payError, setPayError] = useState(null);
   const [exporting, setExporting] = useState(null);
 
+  const [oldOpen, setOldOpen] = useState(false);
+  const [oldForm, setOldForm] = useState({ bill_date: todayISO(), invoice_no: '', shop_name: '', salesman_id: '', amount: '', due_date: '', note: '' });
+  const [oldBusy, setOldBusy] = useState(false);
+  const [oldError, setOldError] = useState(null);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState(null);
+  const [importResult, setImportResult] = useState(null);
+
   const { data, loading, error, reload } = useApi(`/admin/crd-bills${salesmanId ? `?salesmanId=${salesmanId}` : ''}`);
   const people = useApi('/salesmen');
+  const salesmen = people.data?.salesmen || [];
 
   const allBills = useMemo(() => data?.bills || [], [data]);
   const summary = data?.summary || {
@@ -58,6 +71,7 @@ export default function CrdBills() {
   const rows = useMemo(() => {
     let list = allBills;
     if (filter === 'open') list = list.filter((b) => b.crd_status !== 'settled');
+    else if (filter === 'old') list = list.filter((b) => b.source === 'old_crd');
     else if (filter === 'unpaid') list = list.filter((b) => b.crd_status === 'unpaid');
     else if (filter === 'partial') list = list.filter((b) => b.crd_status === 'partial');
     else if (filter === 'settled') list = list.filter((b) => b.crd_status === 'settled');
@@ -76,11 +90,53 @@ export default function CrdBills() {
   const counts = useMemo(() => ({
     all: allBills.length,
     open: allBills.filter((b) => b.crd_status !== 'settled').length,
+    old: allBills.filter((b) => b.source === 'old_crd').length,
     unpaid: allBills.filter((b) => b.crd_status === 'unpaid').length,
     partial: allBills.filter((b) => b.crd_status === 'partial').length,
     overdue: allBills.filter((b) => b.overdue_days > 0).length,
     settled: allBills.filter((b) => b.crd_status === 'settled').length,
   }), [allBills]);
+
+  const submitOld = async () => {
+    setOldBusy(true);
+    setOldError(null);
+    try {
+      await api.post('/admin/crd-bills/old', {
+        ...oldForm,
+        salesman_id: oldForm.salesman_id ? Number(oldForm.salesman_id) : undefined,
+        amount: Number(oldForm.amount),
+      });
+      push(t('Old CRD bill {invoice} added.', { invoice: oldForm.invoice_no.trim() }), 'success');
+      setOldOpen(false);
+      setOldForm({ bill_date: todayISO(), invoice_no: '', shop_name: '', salesman_id: '', amount: '', due_date: '', note: '' });
+      reload();
+    } catch (err) {
+      setOldError(err.message);
+    } finally {
+      setOldBusy(false);
+    }
+  };
+
+  const handleImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportBusy(true);
+    setImportError(null);
+    setImportResult(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const out = await api.upload('/admin/crd-bills/import', form);
+      setImportResult(out);
+      push(t('Imported {count} old CRD bills (₹{amt}).', { count: out.imported, amt: money(out.total_amount) }), 'success');
+      reload();
+    } catch (err) {
+      setImportError(err.message);
+    } finally {
+      setImportBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
   const openPay = (bill) => {
     setPaying(bill);
@@ -143,7 +199,14 @@ export default function CrdBills() {
           aria-label={t('Search CRD bills')}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
+          <SalesmanFilter salesmen={salesmen} value={salesmanId} onChange={setSalesman} />
+          <Btn size="sm" variant="primary" onClick={() => { setOldError(null); setOldOpen(true); }}>
+            + {t('Old CRD')}
+          </Btn>
+          <Btn size="sm" onClick={() => { setImportError(null); setImportResult(null); setImportOpen(true); }}>
+            <IconUpload size={14} /> {t('Import')}
+          </Btn>
+          <Link to="/admin/cn"><Btn size="sm" variant="secondary">{t('CN ledger →')}</Btn></Link>
           <Btn size="sm" onClick={() => runExport('xlsx')} disabled={!!exporting}>
             <IconDownload size={14} /> Excel
           </Btn>
@@ -187,6 +250,7 @@ export default function CrdBills() {
         onChange={setFilter}
         options={[
           { value: 'open', label: t('Open'), count: counts.open },
+          { value: 'old', label: t('Old CRD'), count: counts.old },
           { value: 'overdue', label: t('Overdue'), count: counts.overdue },
           { value: 'unpaid', label: t('Unpaid'), count: counts.unpaid },
           { value: 'partial', label: t('Part paid'), count: counts.partial },
@@ -213,6 +277,9 @@ export default function CrdBills() {
             col('Status', (b) => (
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pill tone={STATUS_TONE[b.crd_status]}>{t(STATUS_LABEL[b.crd_status])}</Pill>
+                {b.source === 'old_crd' && (
+                  <Pill tone="ink">{t('Old CRD')}</Pill>
+                )}
                 {b.overdue_days > 0 && (
                   <Pill tone="attention">{t('{days}d overdue', { days: b.overdue_days })}</Pill>
                 )}
@@ -292,6 +359,97 @@ export default function CrdBills() {
             <ErrorNote>{payError}</ErrorNote>
           </div>
         )}
+      </Sheet>
+
+      <Sheet
+        open={oldOpen}
+        onClose={() => setOldOpen(false)}
+        title={t('Add old CRD bill')}
+        footer={(
+          <>
+            <Btn variant="secondary" block onClick={() => setOldOpen(false)} disabled={oldBusy}>{t('Cancel')}</Btn>
+            <Btn variant="primary" block onClick={submitOld} disabled={oldBusy || !oldForm.invoice_no.trim() || !oldForm.shop_name.trim() || !Number(oldForm.amount)}>
+              {oldBusy ? <Spinner /> : null}
+              {t('Save old CRD')}
+            </Btn>
+          </>
+        )}
+      >
+        <div className="space-y-3 pb-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('Bill date')}>
+              <Input type="date" mono value={oldForm.bill_date} onChange={(e) => setOldForm((f) => ({ ...f, bill_date: e.target.value }))} />
+            </Field>
+            <Field label={t('Bill no.')}>
+              <Input mono value={oldForm.invoice_no} onChange={(e) => setOldForm((f) => ({ ...f, invoice_no: e.target.value }))} placeholder="39805" />
+            </Field>
+          </div>
+          <Field label={t('Shop name')}>
+            <Input value={oldForm.shop_name} onChange={(e) => setOldForm((f) => ({ ...f, shop_name: e.target.value }))} placeholder={t('e.g. Shankar super bazar')} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('Salesman')}>
+              <Select value={oldForm.salesman_id} onChange={(e) => setOldForm((f) => ({ ...f, salesman_id: e.target.value }))}>
+                <option value="">{t('Select salesman…')}</option>
+                {salesmen.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+              </Select>
+            </Field>
+            <Field label={t('Amount (₹)')}>
+              <Input mono inputMode="decimal" value={oldForm.amount} onChange={(e) => setOldForm((f) => ({ ...f, amount: e.target.value }))} placeholder="0" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('Due date (optional)')}>
+              <Input type="date" mono value={oldForm.due_date} onChange={(e) => setOldForm((f) => ({ ...f, due_date: e.target.value }))} />
+            </Field>
+            <Field label={t('Note (optional)')}>
+              <Input value={oldForm.note} onChange={(e) => setOldForm((f) => ({ ...f, note: e.target.value }))} placeholder={t('Carried forward balance')} />
+            </Field>
+          </div>
+          <ErrorNote>{oldError}</ErrorNote>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('Import old CRD sheet (CSV / Excel)')}
+      >
+        <div className="space-y-3 pb-4">
+          <p className="text-[13px] text-ink-soft">
+            {t('Columns expected:')} <strong className="text-ink">Date, Bill no., Name, Salesman, Amount</strong> {t('(dates like DD-MM-YYYY are supported).')}
+          </p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImport}
+            disabled={importBusy}
+            className="block w-full rounded-lg border border-dashed border-line-strong bg-paper px-3 py-4 text-[13px] text-ink-soft file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-[12.5px] file:font-medium file:text-paper"
+          />
+          {importBusy && <Loading label={t('Importing old CRD bills…')} />}
+          <ErrorNote>{importError}</ErrorNote>
+          {importResult && (
+            <Card className="space-y-1.5 p-3.5 text-[13px]">
+              <p className="font-medium text-settled-deep">
+                {t('Imported {count} old CRD bills · ₹{amt}', { count: importResult.imported, amt: money(importResult.total_amount) })}
+              </p>
+              {importResult.skipped > 0 && (
+                <p className="text-ink-soft">{t('Skipped duplicates: {count}', { count: importResult.skipped })}</p>
+              )}
+              {importResult.missing_salesmen?.length > 0 && (
+                <p className="text-attention-deep">
+                  {t('Salesmen not found:')} {importResult.missing_salesmen.join(', ')}
+                </p>
+              )}
+              {importResult.errors?.length > 0 && (
+                <ul className="max-h-32 list-disc overflow-y-auto pl-4 text-[12px] text-attention">
+                  {importResult.errors.map((er, i) => <li key={i}>{er}</li>)}
+                </ul>
+              )}
+            </Card>
+          )}
+        </div>
       </Sheet>
     </div>
   );

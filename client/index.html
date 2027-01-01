@@ -18,6 +18,19 @@
       content="Field Ledger — bill delivery, cash and invoice reconciliation for FMCG distribution."
     />
     <title>Field Ledger</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('field-ledger:theme');
+          var valid = { light: 0, warm: 0, ocean: 0, dark: 1, forest: 1, midnight: 1 };
+          if (!t || !(t in valid)) {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-theme', t);
+          if (valid[t]) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -6,7 +6,7 @@ import { useRealtime } from '../lib/realtime.js';
 import { todayISO, money } from '../lib/format.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { cx, Money, ProgressBar, Spinner, RefreshButton } from './ui.jsx';
-import { IconMoon, IconSun } from './icons.jsx';
+import ThemePicker from './ThemePicker.jsx';
 
 const NAV = [
   { to: '/field/bills', label: 'Bills', icon: 'M4 6h16M4 12h16M4 18h10' },
@@ -49,7 +49,7 @@ export default function FieldLayout() {
       ? '/field/collect'
       : null;
   const today = todayISO();
-  const { dark, toggle: toggleDark } = useDarkMode();
+  const { theme, setTheme } = useDarkMode();
   const { data, loading, reload } = useApi(`/me/dashboard?from=${today}&to=${today}`, [location.pathname, queue.length]);
 
   // Live updates — when a collection or bill changes, refresh the dashboard
@@ -220,14 +220,7 @@ export default function FieldLayout() {
               title={online ? (rtConnected ? t('Live — changes sync in real-time') : t('Connected')) : t('No connection')}
             />
             <LangToggle />
-            <button
-              type="button"
-              onClick={toggleDark}
-              className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
-              aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
-            >
-              {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
-            </button>
+            <ThemePicker theme={theme} setTheme={setTheme} />
             <RefreshButton label={t('Refresh data')} className="h-8 w-8" />
             <span className="hidden sm:inline text-[12px] text-ink-soft">{user?.name}</span>
           </div>

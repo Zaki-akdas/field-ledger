@@ -4,51 +4,94 @@ import { uid } from './outbox.js';
 import { useI18n } from './i18n.jsx';
 
 const THEME_KEY = 'field-ledger:theme';
+const THEME_EVENT = 'field-ledger:theme-change';
+
+export const THEMES = [
+  { id: 'light', label: 'Classic', dark: false, meta: '#182233', swatches: ['#f2f3ef', '#182233', '#1e7f5c'] },
+  { id: 'warm', label: 'Cream Ledger', dark: false, meta: '#4a2f1d', swatches: ['#faf4ea', '#3b2618', '#2a7b4f'] },
+  { id: 'ocean', label: 'Ocean', dark: false, meta: '#0f3d5e', swatches: ['#f0f6fa', '#0f2b40', '#0e7490'] },
+  { id: 'dark', label: 'Slate Dark', dark: true, meta: '#0f172a', swatches: ['#0f172a', '#e2e8f0', '#34d399'] },
+  { id: 'forest', label: 'Forest Dark', dark: true, meta: '#0f1f1a', swatches: ['#0e1b16', '#e2f1ea', '#4ade80'] },
+  { id: 'midnight', label: 'Midnight', dark: true, meta: '#09090b', swatches: ['#0a0a0d', '#f4f4f5', '#2dd4bf'] },
+];
+
+const DARK_THEME_IDS = new Set(THEMES.filter((t) => t.dark).map((t) => t.id));
+const VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
+
+function readStoredTheme() {
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored && VALID_THEME_IDS.has(stored)) return stored;
+  } catch { /* ignore */ }
+  return null;
+}
+
+function defaultTheme() {
+  const isSysDark = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return isSysDark ? 'dark' : 'light';
+}
+
+function applyThemeToDom(id) {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', id);
+  if (DARK_THEME_IDS.has(id)) root.classList.add('dark');
+  else root.classList.remove('dark');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const found = THEMES.find((t) => t.id === id);
+  if (meta && found) meta.setAttribute('content', found.meta);
+}
 
 /**
- * Dark mode hook — prefers localStorage, falls back to system preference.
- * Applies the `dark` class to <html> for Tailwind's `darkMode: 'class'`.
+ * Multi-theme hook — prefers localStorage, falls back to system preference.
+ * Keeps `dark` class in sync for Tailwind's `darkMode: 'class'`, sets
+ * `data-theme` on <html>, and broadcasts changes across mounted components.
  */
 export function useDarkMode() {
-  const [dark, setDark] = useState(() => {
-    try {
-      const stored = localStorage.getItem(THEME_KEY);
-      if (stored === 'dark') return true;
-      if (stored === 'light') return false;
-    } catch { /* ignore */ }
-    return typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  const [theme, setThemeState] = useState(() => readStoredTheme() || defaultTheme());
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (dark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch { /* ignore */ }
-  }, [dark]);
+    applyThemeToDom(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const sync = () => {
+      setThemeState(readStoredTheme() || defaultTheme());
+    };
+    window.addEventListener(THEME_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(THEME_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
 
   // Listen for system preference changes when no manual override is stored.
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = (e) => {
-      try {
-        if (!localStorage.getItem(THEME_KEY)) {
-          setDark(e.matches);
-        }
-      } catch { /* ignore */ }
+      if (!readStoredTheme()) {
+        setThemeState(e.matches ? 'dark' : 'light');
+      }
     };
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const toggle = useCallback(() => setDark((d) => !d), []);
+  const setTheme = useCallback((nextId) => {
+    if (!VALID_THEME_IDS.has(nextId)) return;
+    try { localStorage.setItem(THEME_KEY, nextId); } catch { /* ignore */ }
+    applyThemeToDom(nextId);
+    setThemeState(nextId);
+    window.dispatchEvent(new Event(THEME_EVENT));
+  }, []);
 
-  return { dark, toggle };
+  const dark = DARK_THEME_IDS.has(theme);
+  const toggle = useCallback(() => setTheme(dark ? 'light' : 'dark'), [dark, setTheme]);
+
+  return { dark, toggle, theme, setTheme, themes: THEMES };
 }
 
 const REFRESH_EVENT = 'field-ledger:refresh-all';

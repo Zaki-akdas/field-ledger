@@ -1257,6 +1257,19 @@ const HI = {
   'Carried forward balance': 'पिछला बकाया',
   'Scheme / damage adjustment': 'स्कीम / क्षति समायोजन',
   'Bill no / UTR / cheque no': 'बिल नं. / UTR / चेक नं.',
+
+  // Themes
+  'Theme': 'थीम',
+  'Themes': 'थीम',
+  'Change theme': 'थीम बदलें',
+  'Classic': 'क्लासिक',
+  'Cream Ledger': 'क्रीम लेजर',
+  'Ocean': 'ओशन',
+  'Slate Dark': 'स्लेट डार्क',
+  'Forest Dark': 'फ़ॉरेस्ट डार्क',
+  'Midnight': 'मिडनाइट',
+  'Dark': 'डार्क',
+  'Light': 'लाइट',
 };
 
 export default HI;

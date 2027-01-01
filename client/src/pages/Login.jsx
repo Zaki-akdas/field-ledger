@@ -4,14 +4,15 @@ import { useAuth } from '../lib/context.jsx';
 import { useDarkMode } from '../lib/hooks.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { BrandMark, Btn, ErrorNote, Field, Input, cx } from '../components/ui.jsx';
-import { IconCheck, IconEye, IconEyeOff, IconMoon, IconSun } from '../components/icons.jsx';
+import { IconCheck, IconEye, IconEyeOff } from '../components/icons.jsx';
+import ThemePicker from '../components/ThemePicker.jsx';
 
 export default function Login() {
   const { login, register, user } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  const { dark, toggle: toggleDark } = useDarkMode();
+  const { theme, setTheme } = useDarkMode();
   const [mode, setMode] = useState('signin');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -56,28 +57,14 @@ export default function Login() {
         </div>
         <div className="flex items-center gap-1.5">
           <LangToggle />
-          <button
-            type="button"
-            onClick={toggleDark}
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
-            aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
-          >
-            {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
-          </button>
+          <ThemePicker theme={theme} setTheme={setTheme} />
         </div>
       </header>
 
       <section className="relative flex-1 flex items-center justify-center px-5 py-8 sm:px-10 sm:py-10">
         <div className="hidden lg:flex items-center gap-2 absolute right-6 top-5">
           <LangToggle />
-          <button
-            type="button"
-            onClick={toggleDark}
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-paper transition-colors"
-            aria-label={dark ? t('Switch to light mode') : t('Switch to dark mode')}
-          >
-            {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
-          </button>
+          <ThemePicker theme={theme} setTheme={setTheme} />
         </div>
         <div className="anim-rise w-full max-w-sm">
           {/* Semantic page heading on both mobile and desktop */}

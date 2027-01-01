@@ -10,10 +10,11 @@ import { useApi } from '../lib/hooks.js';
 import { LangToggle, useI18n } from '../lib/i18n.jsx';
 import { BrandMark, Btn, cx, Field, Input, IconBtn, Select, Sheet, Spinner, Money, RefreshButton } from './ui.jsx';
 import CommandPalette from './CommandPalette.jsx';
+import ThemePicker from './ThemePicker.jsx';
 import {
   IconAlertTriangle, IconBanknote, IconBug, IconClock, IconDownload, IconHistory,
-  IconHourglass, IconLandmark, IconLogout, IconMoon, IconPackage, IconReceipt, IconReport,
-  IconScale, IconSearch, IconServer, IconStore, IconSun, IconTrash, IconUpload,
+  IconHourglass, IconLandmark, IconLogout, IconPackage, IconReceipt, IconReport,
+  IconScale, IconSearch, IconServer, IconStore, IconTrash, IconUpload,
   IconUsers, IconXCircle,
 } from './icons.jsx';
 
@@ -313,7 +314,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const { user, logout } = useAuth();
   const { push } = useToast();
-  const { dark, toggle: toggleDark } = useDarkMode();
+  const { dark, toggle: toggleDark, theme, setTheme } = useDarkMode();
   const [exporting, setExporting] = useState(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetWord, setResetWord] = useState('');
@@ -411,9 +412,7 @@ export default function AdminLayout() {
                 <IconSearch size={16} />
               </IconBtn>
               <LangToggle className="shrink-0" />
-              <IconBtn label={dark ? t('Switch to light mode') : t('Switch to dark mode')} onClick={toggleDark} className="!h-8 !w-8 shrink-0">
-                {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
-              </IconBtn>
+              <ThemePicker theme={theme} setTheme={setTheme} className="shrink-0" />
               <span className="hidden min-[480px]:inline text-[12px] text-ink-soft">{user?.name}</span>
               <button type="button" onClick={logout} className="whitespace-nowrap text-[12px] text-ink-faint underline hover:text-ink">{t('Sign out')}</button>
             </div>
@@ -513,14 +512,7 @@ export default function AdminLayout() {
               </Link>
             ) : null}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-faint">
-              <button
-                type="button"
-                onClick={toggleDark}
-                className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-ink-faint hover:bg-paper hover:text-ink transition-colors"
-              >
-                {dark ? <IconSun size={14} /> : <IconMoon size={14} />}
-                {dark ? t('Light mode') : t('Dark mode')}
-              </button>
+              <ThemePicker variant="sidebar" theme={theme} setTheme={setTheme} />
               <LangToggle variant="quiet" />
             </div>
             <button type="button" onClick={logout} className={cx(QUIET_ACTION, 'mt-1 w-full text-[12.5px] text-ink-faint hover:text-ink')}>
@@ -665,6 +657,7 @@ export default function AdminLayout() {
         to={to}
         dark={dark}
         toggleDark={toggleDark}
+        setTheme={setTheme}
         hasReport={Boolean(report)}
         onExport={runExport}
       />

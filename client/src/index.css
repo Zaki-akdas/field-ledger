@@ -22,7 +22,8 @@
     --color-attention-tint: 251 238 234;
   }
 
-  .dark {
+  .dark,
+  [data-theme='dark'] {
     color-scheme: dark;
     --color-ink: 226 232 240;
     --color-ink-soft: 163 177 191;
@@ -49,6 +50,78 @@
     --color-attention-tint: 75 30 16;
   }
 
+  /* Cream Ledger — warm ivory paper with espresso ink */
+  [data-theme='warm'] {
+    color-scheme: light;
+    --color-ink: 59 38 24;
+    --color-ink-soft: 102 74 52;
+    --color-ink-faint: 120 96 76;
+    --color-paper: 250 244 234;
+    --color-surface: 255 252 246;
+    --color-line: 226 213 196;
+    --color-line-strong: 202 184 162;
+    --color-settled: 42 123 79;
+    --color-settled-deep: 29 94 59;
+    --color-settled-tint: 230 243 234;
+    --color-attention: 179 68 38;
+    --color-attention-deep: 138 49 26;
+    --color-attention-tint: 252 236 229;
+  }
+
+  /* Ocean — crisp cool paper with deep navy ink */
+  [data-theme='ocean'] {
+    color-scheme: light;
+    --color-ink: 15 43 64;
+    --color-ink-soft: 56 88 112;
+    --color-ink-faint: 76 108 132;
+    --color-paper: 240 246 250;
+    --color-surface: 255 255 255;
+    --color-line: 209 224 235;
+    --color-line-strong: 178 202 219;
+    --color-settled: 14 116 144;
+    --color-settled-deep: 12 88 112;
+    --color-settled-tint: 224 242 248;
+    --color-attention: 185 69 52;
+    --color-attention-deep: 146 48 34;
+    --color-attention-tint: 253 236 233;
+  }
+
+  /* Forest Dark — deep pine charcoal with sage-white ink */
+  [data-theme='forest'] {
+    color-scheme: dark;
+    --color-ink: 226 241 234;
+    --color-ink-soft: 162 190 177;
+    --color-ink-faint: 126 158 144;
+    --color-paper: 14 27 22;
+    --color-surface: 24 42 35;
+    --color-line: 43 69 59;
+    --color-line-strong: 62 94 82;
+    --color-settled: 74 222 128;
+    --color-settled-deep: 134 239 172;
+    --color-settled-tint: 14 58 38;
+    --color-attention: 251 170 76;
+    --color-attention-deep: 253 206 142;
+    --color-attention-tint: 68 40 16;
+  }
+
+  /* Midnight — deep obsidian charcoal with crisp off-white ink */
+  [data-theme='midnight'] {
+    color-scheme: dark;
+    --color-ink: 244 244 245;
+    --color-ink-soft: 182 182 192;
+    --color-ink-faint: 146 146 158;
+    --color-paper: 10 10 13;
+    --color-surface: 22 22 28;
+    --color-line: 42 42 52;
+    --color-line-strong: 62 62 76;
+    --color-settled: 45 212 191;
+    --color-settled-deep: 94 234 212;
+    --color-settled-tint: 13 56 54;
+    --color-attention: 251 130 102;
+    --color-attention-deep: 253 182 164;
+    --color-attention-tint: 68 24 22;
+  }
+
   html,
   body,
   #root {
@@ -61,6 +134,30 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Devanagari (Hindi) reads smaller than Latin at the same px size and needs
+     slightly taller line-height so top/bottom matras never crowd or clip. */
+  html[lang='hi'] {
+    font-size: 112.5%;
+  }
+  html[lang='hi'] body {
+    line-height: 1.62;
+  }
+  html[lang='hi'] .text-\[10px\] { font-size: 11.5px; }
+  html[lang='hi'] .text-\[10\.5px\] { font-size: 12px; }
+  html[lang='hi'] .text-\[11px\] { font-size: 12.5px; }
+  html[lang='hi'] .text-\[11\.5px\] { font-size: 13px; }
+  html[lang='hi'] .text-\[12px\] { font-size: 13.5px; }
+  html[lang='hi'] .text-\[12\.5px\] { font-size: 14px; }
+  html[lang='hi'] .text-\[13px\] { font-size: 14.5px; }
+  html[lang='hi'] .text-\[13\.5px\] { font-size: 15px; }
+  html[lang='hi'] .text-\[14px\] { font-size: 15.5px; }
+  html[lang='hi'] .text-\[14\.5px\] { font-size: 16px; }
+  html[lang='hi'] .text-\[15px\] { font-size: 16.5px; }
+  html[lang='hi'] .label { font-size: 14.5px; }
+  html[lang='hi'] .input { font-size: 16.5px; }
+  html[lang='hi'] .table-dense thead th { font-size: 12.5px; }
+  html[lang='hi'] .table-dense tbody td { font-size: 15px; }
 
   body {
     @apply bg-paper text-ink font-sans antialiased;

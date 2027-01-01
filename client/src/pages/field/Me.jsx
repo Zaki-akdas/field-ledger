@@ -11,6 +11,7 @@ import {
 } from '../../components/ui.jsx';
 import StepRail from '../../components/StepRail.jsx';
 import { QueuedList } from '../../components/FieldLayout.jsx';
+import ThemePicker from '../../components/ThemePicker.jsx';
 
 const RANGES = [
   { value: '0', label: 'Today' },
@@ -47,7 +48,7 @@ export default function Me() {
   const origin = originOf(location);
   const backTo = origin === '/field/bills' || origin === '/field/collect' ? origin : null;
   const backLabel = backTo === '/field/bills' ? 'Bills' : backTo === '/field/collect' ? 'Collect' : null;
-  const { dark, toggle: toggleDark } = useDarkMode();
+  const { theme, setTheme } = useDarkMode();
   const [days, setDays] = useState('0');
   const today = todayISO();
   const from = shiftISO(today, -Number(days));
@@ -358,18 +359,10 @@ export default function Me() {
                 {t('Sign out')}
               </button>
             </div>
-            <button
-              type="button"
-              onClick={toggleDark}
-              className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-[13px] text-ink-soft hover:bg-surface transition-colors"
-            >
-              {dark ? (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              )}
-              {dark ? t('Switch to light mode') : t('Switch to dark mode')}
-            </button>
+            <div>
+              <p className="mb-2 text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Theme')}</p>
+              <ThemePicker variant="grid" theme={theme} setTheme={setTheme} />
+            </div>
           </div>
         </>
       )}

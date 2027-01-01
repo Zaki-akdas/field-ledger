@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useI18n } from '../lib/i18n.jsx';
 import { adminOriginState } from '../lib/adminBack.js';
 import { cx } from './ui.jsx';
+import { THEMES } from '../lib/hooks.js';
 import {
   IconArrowRight, IconDownload, IconMoon, IconPlus, IconSearch, IconSun, IconUsers,
 } from './icons.jsx';
@@ -17,6 +18,7 @@ export default function CommandPalette({
   to,
   dark,
   toggleDark,
+  setTheme,
   onExport,
   hasReport,
 }) {
@@ -94,6 +96,15 @@ export default function CommandPalette({
         keywords: 'theme dark light mode appearance',
         run: () => toggleDark?.(),
       },
+      ...THEMES.map((th) => ({
+        id: `theme:${th.id}`,
+        group: t('Themes'),
+        label: `${t('Theme')}: ${t(th.label)}`,
+        sub: th.dark ? t('Dark') : t('Light'),
+        Icon: th.dark ? IconMoon : IconSun,
+        keywords: `theme color mode appearance ${th.id} ${th.label} ${th.dark ? 'dark' : 'light'}`.toLowerCase(),
+        run: () => setTheme?.(th.id),
+      })),
       {
         id: 'act:lang',
         group: t('Quick actions'),
@@ -120,7 +131,7 @@ export default function CommandPalette({
     return all.filter((it) => it.label.toLowerCase().includes(q)
       || (it.sub || '').toLowerCase().includes(q)
       || (it.keywords || '').includes(q)).slice(0, 14);
-  }, [query, navItems, salesmen, from, to, dark, toggleDark, onExport, hasReport, lang, setLang, navigate, t]);
+  }, [query, navItems, salesmen, from, to, dark, toggleDark, setTheme, onExport, hasReport, lang, setLang, navigate, t]);
 
   useEffect(() => { setCursor(0); }, [query]);
 

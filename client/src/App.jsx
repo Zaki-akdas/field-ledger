@@ -84,7 +84,7 @@ function NotFound() {
               {/* <a href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</a>
               <a href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</a>
               <a href="/support" className="underline underline-offset-2 hover:text-ink">Support</a> */}
-              <span className="text-ink-faint/60">© 2026 {t('Field Ledger')}</span>
+              <span className="text-ink-faint/60">© 2026 {t('Field Ledger')} · Made by Zaki</span>
             </nav>
           </div>
         </footer>

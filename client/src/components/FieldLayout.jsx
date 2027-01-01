@@ -265,6 +265,7 @@ export default function FieldLayout() {
           the strips scroll internally, the document never scrolls sideways. */}
       <main key={location.pathname} className="anim-fade mx-auto max-w-[560px] overflow-x-clip px-3 pb-28 pt-3 sm:px-4 sm:pt-4 lg:max-w-[760px]">
         <Outlet context={{ pendingCount, summary: data, reloadSummary: reload }} />
+        <p className="mt-8 text-center text-[11px] tracking-wide text-ink-faint/70">Made by Zaki</p>
       </main>
       {/* Bottom nav — fixed on every screen. Safe-area inset is handled once
           here (inner padding); pages offset their sticky bars by this nav's

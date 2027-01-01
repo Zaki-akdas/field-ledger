@@ -199,6 +199,9 @@ export default function Login() {
           <p className="mt-5 text-[11.5px] text-ink-faint text-center">
             {t('Signup creates field accounts only. Office logins are provisioned privately.')}
           </p>
+          <p className="mt-3 text-[11px] tracking-wide text-ink-faint/70 text-center">
+            Made by Zaki
+          </p>
         </div>
       </section>
 

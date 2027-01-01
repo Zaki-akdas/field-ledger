@@ -609,6 +609,9 @@ export default function AdminLayout() {
 
           <main key={location.pathname} className="anim-fade px-3 py-4 sm:px-4 sm:py-5 lg:px-7 lg:py-6">
             <Outlet />
+            <p className="mt-10 border-t border-line/60 pt-4 text-center text-[11px] tracking-wide text-ink-faint/70">
+              Made by Zaki
+            </p>
           </main>
         </div>
       </div>

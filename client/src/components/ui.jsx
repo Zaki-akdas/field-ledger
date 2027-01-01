@@ -583,12 +583,13 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
     // line instead of floating as an unlabelled square in the stats grid.
     const bareStats = stats.filter((c) => !c.label);
     const labelledStats = stats.filter((c) => c.label);
+    const stackStats = labelledStats.length >= 2;
     return (
     <div
       className="rounded-xl border border-line bg-surface p-3.5 shadow-panel"
       {...(cardProps ? cardProps(r, i) : {})}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className={cx('flex gap-2.5', stackStats ? 'flex-col sm:flex-row sm:items-start sm:justify-between sm:gap-3' : 'items-start justify-between gap-3')}>
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           {bareStats.map((c, bi) => (
             <div key={`bare-${bi}`} className="shrink-0 pt-0.5">{c.cell(r, i)}</div>
@@ -601,11 +602,15 @@ export function ResponsiveTable({ cols, rows, footer, empty, className = '', row
           </div>
         </div>
         {labelledStats.length > 0 && (
-          <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 sm:gap-x-5">
+          <div className={cx(
+            stackStats
+              ? 'grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line/70 pt-2 sm:shrink-0 sm:border-t-0 sm:pt-0 sm:gap-x-5'
+              : 'shrink-0 text-right',
+          )}>
             {labelledStats.map((c, si) => (
-              <div key={c.label || `stat-${si}`}>
-                <p className="text-[10.5px] uppercase tracking-wider text-ink-faint">{t(c.label)}</p>
-                <div className="num text-right text-[13px]">{c.cell(r, i)}</div>
+              <div key={c.label || `stat-${si}`} className="min-w-0">
+                <p className={cx('text-[10.5px] uppercase tracking-wider text-ink-faint', !stackStats && 'text-right', stackStats && 'sm:text-right')}>{t(c.label)}</p>
+                <div className={cx('num text-[13px]', !stackStats && 'text-right', stackStats && 'sm:text-right')}>{c.cell(r, i)}</div>
               </div>
             ))}
           </div>

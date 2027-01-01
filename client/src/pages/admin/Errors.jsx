@@ -169,7 +169,7 @@ export default function Errors() {
         />
       ) : (
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
+          tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
           cols={[
             col('When', (e) => (
               <span>

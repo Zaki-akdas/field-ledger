@@ -187,7 +187,7 @@ export default function PendingBills() {
         />
       ) : (
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
+          tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
           cols={[
             col('Invoice', (b) => b.invoice_no, null, 'top'),
             col('Status', (b) => (

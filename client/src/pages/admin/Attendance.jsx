@@ -85,7 +85,7 @@ export default function Attendance() {
           />
 
           <ResponsiveTable
-            className="max-h-[70vh] overflow-y-auto"
+            tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
             cols={[
               col('Salesman', (r) => (
                 <span>

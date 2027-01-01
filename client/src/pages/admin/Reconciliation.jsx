@@ -12,10 +12,10 @@ import { IconArrowRight, IconAlertTriangle, IconCheck } from '../../components/i
 
 function Hero({ label, value, tone = 'ink', sub, subTone = 'text-ink-faint' }) {
   return (
-    <div className="flex-1 min-w-0 border-b border-line px-4 py-4 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0 sm:px-5 sm:py-5 lg:px-7">
+    <div className="flex-1 min-w-0 border-b border-line px-4 py-3.5 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0 sm:px-4 sm:py-4 md:px-5 md:py-5 lg:px-7">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{label}</p>
-      <p className={cx('num mt-2 text-[28px] leading-none font-semibold tracking-tight sm:text-[34px]', tone)}>{value}</p>
-      <p className={cx('num mt-2 text-[11.5px] leading-relaxed sm:text-[12px]', subTone)}>{sub}</p>
+      <p className={cx('num mt-1.5 text-[24px] leading-none font-semibold tracking-tight sm:mt-2 sm:text-[22px] md:text-[26px] lg:text-[32px] xl:text-[34px]', tone)}>{value}</p>
+      <p className={cx('num mt-1.5 text-[11.5px] leading-relaxed sm:mt-2 sm:text-[12px]', subTone)}>{sub}</p>
     </div>
   );
 }
@@ -180,13 +180,13 @@ export default function Reconciliation() {
               // A real footer row (usability audit #7): the total sits directly
               // under the Amount column it sums, aligned with the data above,
               // not as a pill-shaped div that read as a clickable button.
-              <div className="grid grid-cols-[1fr_auto_auto_auto] items-baseline gap-x-3 rounded-xl border border-line bg-paper/60 px-3.5 py-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-paper/60 px-3.5 py-2 sm:grid sm:grid-cols-[1fr_auto_auto_auto]">
                 <span className="text-[12px] font-medium uppercase tracking-wider text-ink-faint">{t('Total')}</span>
-                <span className="num text-right text-[13.5px] font-medium">
+                <span className="num text-right text-[13px] font-medium sm:text-[13.5px]">
                   {t('{n} entries', { n: (r.mode_entries || []).reduce((a, x) => a + (x.entries || 0), 0).toLocaleString('en-IN') })}
                 </span>
-                <span className="num text-right text-[13.5px] font-medium"><Money value={r.actual} /></span>
-                <span className="text-right text-[12.5px] text-ink-faint">100%</span>
+                <span className="num text-right text-[13px] font-medium sm:text-[13.5px]"><Money value={r.actual} /></span>
+                <span className="text-right text-[12px] text-ink-faint sm:text-[12.5px]">100%</span>
               </div>
             }
           />
@@ -195,7 +195,6 @@ export default function Reconciliation() {
         <div className="min-w-0">
           <SectionTitle hint={t('One row per day — where the variance sits')}>{t('Day by day')}</SectionTitle>
           <ResponsiveTable
-            className="max-h-[70vh] overflow-y-auto"
             tableWrapProps={{ className: 'max-h-[330px] overflow-y-auto' }}
             cols={[
               col('Day', (d) => dayLabel(d.date), null, 'top'),

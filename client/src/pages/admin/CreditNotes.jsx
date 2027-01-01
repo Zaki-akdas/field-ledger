@@ -262,7 +262,7 @@ export default function CreditNotes() {
         />
       ) : (
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
+          tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
           cols={[
             col('CN No', (r) => (
               <span>

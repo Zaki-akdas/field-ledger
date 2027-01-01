@@ -398,23 +398,31 @@ export default function AdminLayout() {
             content column scrolls. The nav gets its own scroll region so all
             sections stay reachable on short screens. Mobile uses horizontal pills. */}
         <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-[248px] lg:shrink-0 lg:border-r lg:border-line lg:bg-surface lg:flex lg:flex-col lg:overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 lg:block lg:py-4">
-            <Link to="/admin" className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4 lg:block lg:py-4">
+            <Link to="/admin" className="flex shrink-0 items-center gap-2">
               <BrandMark size="sm" />
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold leading-tight tracking-tight">{t('Field Ledger')}</p>
+                <p className="whitespace-nowrap text-[14.5px] font-semibold leading-tight tracking-tight lg:text-[15px]">{t('Field Ledger')}</p>
                 <p className="hidden lg:block text-[11px] font-medium uppercase tracking-[0.1em] text-ink-faint">{t('Back office')}</p>
               </div>
             </Link>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 lg:hidden">
-              <SystemHealth health={health} refreshing={refreshing} compact />
+            <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-1.5 lg:hidden">
               <IconBtn label={t('Quick jump')} onClick={() => setPaletteOpen(true)} className="!h-8 !w-8 shrink-0">
                 <IconSearch size={16} />
               </IconBtn>
               <LangToggle className="shrink-0" />
               <ThemePicker theme={theme} setTheme={setTheme} className="shrink-0" />
-              <span className="hidden min-[480px]:inline text-[12px] text-ink-soft">{user?.name}</span>
-              <button type="button" onClick={logout} className="whitespace-nowrap text-[12px] text-ink-faint underline hover:text-ink">{t('Sign out')}</button>
+              <span className="hidden sm:inline truncate max-w-[100px] text-[12px] text-ink-soft">{user?.name}</span>
+              <button
+                type="button"
+                onClick={logout}
+                aria-label={t('Sign out')}
+                title={t('Sign out')}
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[12px] text-ink-faint transition-colors hover:bg-paper hover:text-ink"
+              >
+                <IconLogout size={15} className="min-[420px]:hidden" />
+                <span className="hidden min-[420px]:inline whitespace-nowrap underline">{t('Sign out')}</span>
+              </button>
             </div>
           </div>
 
@@ -482,10 +490,10 @@ export default function AdminLayout() {
               </div>
             ))}
           </nav>
-          {/* Mobile: factory reset lives here because the sidebar footer is desktop-only.
-              Right-aligned utility link — it must not read as a page-level action. */}
-          <div className="flex justify-end border-t border-line px-4 py-1.5 lg:hidden">
-            <button type="button" onClick={() => { setResetWord(''); setResetPassword(''); setResetReason(''); setResetOpen(true); }} className="rounded-md px-2 py-1 text-[12px] text-attention-deep hover:bg-attention-tint transition-colors">
+          {/* Mobile: system health + factory reset utility strip */}
+          <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1.5 sm:px-4 lg:hidden">
+            <SystemHealth health={health} refreshing={refreshing} compact />
+            <button type="button" onClick={() => { setResetWord(''); setResetPassword(''); setResetReason(''); setResetOpen(true); }} className="shrink-0 rounded-md px-2 py-1 text-[12px] text-attention-deep hover:bg-attention-tint transition-colors">
               {t('Factory reset…')}
             </button>
           </div>
@@ -528,9 +536,9 @@ export default function AdminLayout() {
 
         {/* Content */}
         <div className="flex-1 min-w-0 lg:border-l lg:border-line">
-          <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
-            <div className="px-4 py-2.5 lg:px-7 lg:py-3">
-              <div className="flex items-center gap-3">
+          <header className="border-b border-line bg-paper/95 backdrop-blur lg:sticky lg:top-0 lg:z-20">
+            <div className="px-3 py-2.5 sm:px-4 lg:px-7 lg:py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
                 <div className="min-w-0 flex-1">
                   <h1 className="truncate text-[16px] font-semibold tracking-tight lg:text-[17px]">
                     {t(NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label || 'Back office')}
@@ -551,17 +559,19 @@ export default function AdminLayout() {
                   <kbd className="num rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] font-medium text-ink-faint">Ctrl K</kbd>
                 </button>
 
-                {report && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Btn size="sm" onClick={() => runExport('xlsx')} disabled={!!exporting}>
-                      {exporting === 'xlsx' ? <Spinner /> : <IconDownload size={14} />} Excel
-                    </Btn>
-                    <Btn size="sm" onClick={() => runExport('pdf')} disabled={!!exporting}>
-                      {exporting === 'pdf' ? <Spinner /> : <IconDownload size={14} />} PDF
-                    </Btn>
-                  </div>
-                )}
-                <RefreshButton label={t('Refresh data')} className="shrink-0" />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {report && (
+                    <>
+                      <Btn size="sm" className="!h-9 !px-2.5 !text-[12.5px] sm:!px-3 sm:!text-[13px]" onClick={() => runExport('xlsx')} disabled={!!exporting}>
+                        {exporting === 'xlsx' ? <Spinner /> : <IconDownload size={14} />} Excel
+                      </Btn>
+                      <Btn size="sm" className="!h-9 !px-2.5 !text-[12.5px] sm:!px-3 sm:!text-[13px]" onClick={() => runExport('pdf')} disabled={!!exporting}>
+                        {exporting === 'pdf' ? <Spinner /> : <IconDownload size={14} />} PDF
+                      </Btn>
+                    </>
+                  )}
+                  <RefreshButton label={t('Refresh data')} className="shrink-0" />
+                </div>
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -571,27 +581,27 @@ export default function AdminLayout() {
                     type="button"
                     onClick={preset(d)}
                     className={cx(
-                      'rounded-md border px-3 py-2 min-h-[38px] text-[12.5px] font-medium transition-colors touch-target',
+                      'rounded-md border px-2.5 py-1.5 min-h-[36px] text-[12.5px] font-medium transition-colors sm:px-3 sm:min-h-[38px]',
                       activePreset === d ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
                     )}
                   >
                     {t(label)}
                   </button>
                 ))}
-                <span className="px-0.5 text-[12px] text-ink-faint">{t('or')}</span>
-                <div className="flex flex-1 flex-wrap items-center gap-1.5 min-[480px]:flex-none">
+                <span className="hidden min-[520px]:inline px-0.5 text-[12px] text-ink-faint">{t('or')}</span>
+                <div className="grid w-full grid-cols-2 gap-1.5 min-[520px]:flex min-[520px]:w-auto min-[520px]:items-center">
                   <input
                     type="date"
                     value={from}
                     onChange={(e) => setRange({ from: e.target.value })}
-                    className="num h-[38px] w-full min-[480px]:w-[130px] rounded-md border border-line bg-surface px-2.5 text-[12.5px] touch-target"
+                    className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
                     aria-label={t('From date')}
                   />
                   <input
                     type="date"
                     value={to}
                     onChange={(e) => setRange({ to: e.target.value })}
-                    className="num h-[38px] w-full min-[480px]:w-[130px] rounded-md border border-line bg-surface px-2.5 text-[12.5px] touch-target"
+                    className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
                     aria-label={t('To date')}
                   />
                 </div>

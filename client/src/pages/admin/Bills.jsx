@@ -16,10 +16,10 @@ const TONE = { delivered: 'settled', partial: 'attention', pending: 'neutral', c
 /** Shared action buttons rendered below each mobile card and inside the table. */
 function BillActions({ b, busy, onEdit, onDelete, onPurge, t }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-      <Btn size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); onEdit(b); }}>{t('Edit')}</Btn>
-      <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" onClick={(e) => { e.stopPropagation(); onDelete(b); }} disabled={busy}>{t('Delete')}</Btn>
-      <Btn size="sm" variant="ghost" className="text-red-600 hover:text-red-800" onClick={(e) => { e.stopPropagation(); onPurge(b); }} disabled={busy}>{t('Hard delete')}</Btn>
+    <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:gap-0.5" onClick={(e) => e.stopPropagation()}>
+      <Btn size="sm" variant="ghost" className="whitespace-nowrap md:!h-8 md:!px-2 md:!text-[12px]" onClick={(e) => { e.stopPropagation(); onEdit(b); }}>{t('Edit')}</Btn>
+      <Btn size="sm" variant="ghost" className="whitespace-nowrap text-red-500 hover:text-red-700 md:!h-8 md:!px-2 md:!text-[12px]" onClick={(e) => { e.stopPropagation(); onDelete(b); }} disabled={busy}>{t('Delete')}</Btn>
+      <Btn size="sm" variant="ghost" className="whitespace-nowrap text-red-600 hover:text-red-800 md:!h-8 md:!px-2 md:!text-[12px]" onClick={(e) => { e.stopPropagation(); onPurge(b); }} disabled={busy}>{t('Hard delete')}</Btn>
     </div>
   );
 }
@@ -183,11 +183,11 @@ export default function Bills() {
   return (
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search invoice, shop, salesman')} className="h-11 w-full min-h-[44px] sm:max-w-[280px] sm:flex-1 sm:h-9 sm:min-h-0" aria-label={t('Search bills')} />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search invoice, shop, salesman')} className="h-10 w-full sm:h-9 sm:max-w-[280px] sm:flex-1" aria-label={t('Search bills')} />
         <div className="flex flex-wrap items-center gap-2">
           <SalesmanFilter salesmen={people.data?.salesmen} value={salesmanId} onChange={setSalesman} />
           <Link to="/admin/upload?mode=single&extra=1">
-            <Btn size="sm" variant="primary">{t('+ Add / Extra bill')}</Btn>
+            <Btn size="sm" variant="primary" className="!h-9 whitespace-nowrap !text-[12.5px]">{t('+ Add / Extra bill')}</Btn>
           </Link>
           <span className="text-[12.5px] text-ink-faint">
             {bills.length === 1 ? t('1 bill') : t('{count} bills', { count: bills.length })} · ₹<span className="num">{money(total)}</span> {t('billed')}
@@ -247,7 +247,7 @@ export default function Bills() {
 
       {loading ? <Loading label={t('Loading bills…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
+          tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
           cols={[
             col('', (b) => (
               <input
@@ -263,17 +263,17 @@ export default function Bills() {
               </label>
             )),
             col('Invoice', (b) => (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-nowrap">
                 <span className="num">{b.invoice_no}</span>
-                {b.is_extra && <Pill tone="ink">{t('Extra')}</Pill>}
-                {b.is_crd && <Pill tone="attention">{t('CRD')}</Pill>}
+                {Boolean(b.is_extra) && <Pill tone="ink">{t('Extra')}</Pill>}
+                {Boolean(b.is_crd) && <Pill tone="attention">{t('CRD')}</Pill>}
               </span>
             ), null, 'top'),
             col('Status', (b) => <Pill tone={TONE[b.status]}>{t(STATUS_LABEL[b.status])}</Pill>, null, 'mid'),
             col('Amount', (b) => <Money value={b.amount} />, 'right', 'grid'),
             col('Balance', (b) => <Money value={b.cancelled_at ? 0 : Math.max(0, b.amount - b.short_amount - b.collected_amount)} />, 'right', 'grid'),
-            col('Shop', (b) => <span className="block max-w-[140px] xl:max-w-[190px] truncate" title={b.shop_name}>{b.shop_name}</span>),
-            col('Salesman', (b) => <span className="block max-w-[140px] truncate"><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden xl:table-cell'),
+            col('Shop', (b) => <span className="block max-w-[140px] xl:max-w-[175px] truncate" title={b.shop_name}>{b.shop_name}</span>),
+            col('Salesman', (b) => <span className="block max-w-[125px] xl:max-w-[140px] truncate" title={`${b.salesman_code} ${b.salesman_name}`}><span className="num text-ink-faint">{b.salesman_code}</span> {b.salesman_name}</span>, null, null, null, 'hidden xl:table-cell'),
             col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
               <BillActions b={b} busy={busy} onEdit={setEditing} onDelete={setDeleting} onPurge={setPurging} t={t} />

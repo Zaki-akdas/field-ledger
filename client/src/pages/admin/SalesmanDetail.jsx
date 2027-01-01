@@ -104,7 +104,6 @@ export default function SalesmanDetail() {
       <div>
         <SectionTitle hint={data.bills.length === 1 ? t('1 bill') : t('{count} bills', { count: data.bills.length })}>{t('Bills on the route')}</SectionTitle>
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
           tableWrapProps={{ className: 'max-h-[420px] overflow-y-auto' }}
           cols={[
             col('Invoice', (b) => b.invoice_no, null, 'top'),
@@ -115,9 +114,9 @@ export default function SalesmanDetail() {
             col('Shop', (b) => <span className="block max-w-[150px] xl:max-w-[220px] truncate" title={b.shop_name}>{b.shop_name}</span>),
             col('Date', (b) => dateLabel(b.bill_date), null, null, null, 'hidden xl:table-cell'),
             col('Actions', (b) => (
-              <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                <Btn size="sm" variant="ghost" aria-label={t('Edit {invoice}', { invoice: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>{t('Edit')}</Btn>
-                <Btn size="sm" variant="ghost" className="text-red-500 hover:text-red-700" aria-label={t('Delete {label}', { label: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setDeleting(b); }}>{t('Delete')}</Btn>
+              <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:gap-0.5" onClick={(e) => e.stopPropagation()}>
+                <Btn size="sm" variant="ghost" className="whitespace-nowrap md:!h-8 md:!px-2 md:!text-[12px]" aria-label={t('Edit {invoice}', { invoice: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setEditing(b); }}>{t('Edit')}</Btn>
+                <Btn size="sm" variant="ghost" className="whitespace-nowrap text-red-500 hover:text-red-700 md:!h-8 md:!px-2 md:!text-[12px]" aria-label={t('Delete {label}', { label: b.invoice_no })} onClick={(e) => { e.stopPropagation(); setDeleting(b); }}>{t('Delete')}</Btn>
               </div>
             )),
           ]}
@@ -137,7 +136,6 @@ export default function SalesmanDetail() {
       <div>
         <SectionTitle hint={data.collections.length === 1 ? t('1 entry') : t('{count} entries', { count: data.collections.length })}>{t('Collection entries')}</SectionTitle>
         <ResponsiveTable
-          className="max-h-[70vh] overflow-y-auto"
           tableWrapProps={{ className: 'max-h-[420px] overflow-y-auto' }}
           cols={[
             col('Invoice', (c) => c.invoice_no, null, 'top'),

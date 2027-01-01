@@ -154,7 +154,7 @@ export default function Salesmen() {
       </div>
 
       {selected.size > 0 && (
-        <div className="mb-3 flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
           <span className="font-medium text-red-700 dark:text-red-300">{t('{count} selected', { count: selected.size })}</span>
           <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>{t('Delete selected')}</Btn>
           <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('Clear')}</Btn>
@@ -238,11 +238,11 @@ export default function Salesmen() {
             c.hide,
           )),
           col('Actions', (r) => (
-            <span className="flex items-center gap-1">
+            <span className="flex flex-wrap items-center gap-1 md:flex-nowrap md:gap-0.5">
               <Btn
                 size="sm"
                 variant="ghost"
-                className="text-red-500 hover:text-red-700"
+                className="whitespace-nowrap text-red-500 hover:text-red-700 md:!h-8 md:!px-2 md:!text-[12px]"
                 aria-label={t('Delete {label}', { label: r.code })}
                 onClick={(e) => { e.stopPropagation(); setDeleting(r); }}
                 disabled={busy}
@@ -252,7 +252,7 @@ export default function Salesmen() {
               <Btn
                 size="sm"
                 variant="ghost"
-                className="text-red-600 hover:text-red-800"
+                className="whitespace-nowrap text-red-600 hover:text-red-800 md:!h-8 md:!px-2 md:!text-[12px]"
                 aria-label={t('Hard delete {label}', { label: r.code })}
                 onClick={(e) => { e.stopPropagation(); setPurging(r); }}
                 disabled={busy}

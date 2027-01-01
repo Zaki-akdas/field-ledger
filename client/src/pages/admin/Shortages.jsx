@@ -58,7 +58,7 @@ export default function Shortages() {
       {loading ? <Loading label={t('Loading shortages…')} /> : error ? <ErrorNote>{error.message}</ErrorNote> : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
           <ResponsiveTable
-            className="max-h-[70vh] overflow-y-auto"
+            tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
             cols={[
               col('Invoice', (s) => s.invoice_no, null, 'top'),
               col('Type', (s) => (

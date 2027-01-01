@@ -120,7 +120,7 @@ export default function Shops() {
       </div>
 
       {selected.size > 0 && (
-        <div className="mb-3 flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm dark:bg-red-950/30">
           <span className="font-medium text-red-700 dark:text-red-300">{t('{count} selected', { count: selected.size })}</span>
           <Btn size="sm" variant="danger" onClick={() => { if (selected.size) setBulkDeleting(true); }} disabled={busy}>{t('Delete selected')}</Btn>
           <Btn size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('Clear')}</Btn>
@@ -128,7 +128,7 @@ export default function Shops() {
       )}
 
       <ResponsiveTable
-        className="max-h-[70vh] overflow-y-auto"
+        tableWrapProps={{ className: 'max-h-[70vh] overflow-y-auto' }}
         cols={[
           col('', (s) => (
             <input
@@ -155,11 +155,11 @@ export default function Shops() {
           col('Bills', (s) => <span className="num">{s.bill_count}</span>, 'right'),
           col('Billed', (s) => <Money value={s.billed} />, 'right'),
           col('Actions', (s) => (
-            <span className="flex items-center gap-1">
+            <span className="flex flex-wrap items-center gap-1 md:flex-nowrap md:gap-0.5">
               <Btn
                 size="sm"
                 variant="ghost"
-                className="text-red-500 hover:text-red-700"
+                className="whitespace-nowrap text-red-500 hover:text-red-700 md:!h-8 md:!px-2 md:!text-[12px]"
                 aria-label={t('Delete {label}', { label: s.name })}
                 onClick={(e) => { e.stopPropagation(); setDeleting(s); }}
                 disabled={busy}
@@ -169,7 +169,7 @@ export default function Shops() {
               <Btn
                 size="sm"
                 variant="ghost"
-                className="text-red-600 hover:text-red-800"
+                className="whitespace-nowrap text-red-600 hover:text-red-800 md:!h-8 md:!px-2 md:!text-[12px]"
                 aria-label={t('Hard delete {label}', { label: s.name })}
                 onClick={(e) => { e.stopPropagation(); setPurging(s); }}
                 disabled={busy}

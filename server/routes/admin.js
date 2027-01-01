@@ -297,7 +297,12 @@ router.get('/bills', async (req, res, next) => {
       FROM bills b JOIN shops s ON s.id = b.shop_id JOIN users u ON u.id = b.salesman_id
       WHERE b.bill_date BETWEEN $1 AND $2 ${where}
       ORDER BY b.bill_date DESC, b.id DESC`, params);
-    const mapped = rows.map((b) => ({ ...b, is_extra: Boolean(b.is_extra) || b.source === 'extra' }));
+    const mapped = rows.map((b) => ({
+      ...b,
+      is_extra: Boolean(b.is_extra) || b.source === 'extra',
+      is_crd: Boolean(b.is_crd),
+      crd_amount: b.crd_amount != null ? round2(b.crd_amount) : 0,
+    }));
     const filtered = status && status !== 'all' ? mapped.filter((b) => b.status === status) : mapped;
     res.json({ range: { from, to }, bills: filtered });
   } catch (err) { next(err); }

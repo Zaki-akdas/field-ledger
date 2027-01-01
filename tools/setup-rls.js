@@ -124,7 +124,7 @@ console.log('✓ Created SECURITY DEFINER pre-auth lookups and revoked PUBLIC/an
 await c.query('BEGIN');
 try {
 const tables = [
-  'users', 'sessions', 'shops', 'products', 'stock_batches', 'credit_notes',
+  'users', 'sessions', 'shops', 'products', 'stock_batches', 'credit_notes', 'beat_schedules',
   'bills', 'bill_items', 'collections', 'cash_denominations',
   'short_items', 'cancellations', 'day_sessions',
   'bill_edits', 'bank_matches', 'trash', 'audit_log', 'error_reports',
@@ -274,6 +274,23 @@ await c.query(`
     FOR DELETE USING (is_admin());
 `);
 console.log('✓ credit_notes policies');
+
+// ── beat_schedules ──
+await c.query(`
+  -- Authenticated app users can view the weekly beat plan
+  CREATE POLICY "beat_schedules_select_all" ON beat_schedules
+    FOR SELECT USING (current_user_id() IS NOT NULL);
+
+  CREATE POLICY "beat_schedules_insert_admin" ON beat_schedules
+    FOR INSERT WITH CHECK (is_admin());
+
+  CREATE POLICY "beat_schedules_update_admin" ON beat_schedules
+    FOR UPDATE USING (is_admin());
+
+  CREATE POLICY "beat_schedules_delete_admin" ON beat_schedules
+    FOR DELETE USING (is_admin());
+`);
+console.log('✓ beat_schedules policies');
 
 // ── bills ──
 await c.query(`

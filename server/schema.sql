@@ -116,6 +116,22 @@ CREATE INDEX IF NOT EXISTS idx_credit_notes_salesman ON credit_notes(salesman_id
 CREATE INDEX IF NOT EXISTS idx_credit_notes_status ON credit_notes(status);
 CREATE INDEX IF NOT EXISTS idx_credit_notes_date ON credit_notes(cn_date);
 
+CREATE TABLE IF NOT EXISTS beat_schedules (
+  id SERIAL PRIMARY KEY,
+  salesman_name TEXT NOT NULL,
+  salesman_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+  beat_name TEXT NOT NULL,
+  note TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text,
+  updated_at TEXT NOT NULL DEFAULT (now() AT TIME ZONE 'utc')::text,
+  UNIQUE (salesman_name, day_of_week)
+);
+
+CREATE INDEX IF NOT EXISTS idx_beat_schedules_day ON beat_schedules(day_of_week);
+CREATE INDEX IF NOT EXISTS idx_beat_schedules_salesman_id ON beat_schedules(salesman_id);
+
 CREATE TABLE IF NOT EXISTS bills (
   id SERIAL PRIMARY KEY,
   invoice_no TEXT NOT NULL UNIQUE,

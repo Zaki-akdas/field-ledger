@@ -12,7 +12,7 @@ import { BrandMark, Btn, cx, Field, Input, IconBtn, Select, Sheet, Spinner, Mone
 import CommandPalette from './CommandPalette.jsx';
 import ThemePicker from './ThemePicker.jsx';
 import {
-  IconAlertTriangle, IconBanknote, IconBug, IconClock, IconDownload, IconHistory,
+  IconAlertTriangle, IconBanknote, IconBug, IconCalendar, IconClock, IconDownload, IconHistory,
   IconHourglass, IconLandmark, IconLogout, IconPackage, IconReceipt, IconReport,
   IconScale, IconSearch, IconServer, IconStore, IconTrash, IconUpload,
   IconUsers, IconXCircle,
@@ -34,6 +34,7 @@ const NAV_GROUPS = [
     title: 'Operations',
     items: [
       { to: '/admin/salesmen', label: 'Salesmen', Icon: IconUsers, group: 'Operations' },
+      { to: '/admin/beats', label: 'Beat plan', Icon: IconCalendar, group: 'Operations' },
       { to: '/admin/attendance', label: 'Attendance', Icon: IconClock, group: 'Operations' },
       { to: '/admin/shops', label: 'Shops', Icon: IconStore, group: 'Operations' },
       { to: '/admin/bills', label: 'Bills', Icon: IconReceipt, group: 'Operations' },

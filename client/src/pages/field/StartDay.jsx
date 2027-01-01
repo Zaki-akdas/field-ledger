@@ -11,7 +11,7 @@ import {
 import StepRail from '../../components/StepRail.jsx';
 import { QueuedList } from '../../components/FieldLayout.jsx';
 import FefoSheet from '../../components/FefoSheet.jsx';
-import { IconAlertTriangle, IconPlus, IconUpload } from '../../components/icons.jsx';
+import { IconAlertTriangle, IconCalendar, IconPlus, IconUpload } from '../../components/icons.jsx';
 
 function istGreeting() {
   const hr = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date()));
@@ -282,6 +282,17 @@ export default function StartDay() {
           </div>
         </Link>
       </div>
+
+      <Link to="/field/beats" className="panel-interactive mt-3 flex items-center gap-3 p-3.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink">
+          <IconCalendar size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-medium">{t('Weekly beat plan')}</p>
+          <p className="text-[12px] text-ink-faint">{t('Monday – Saturday salesman timetable')}</p>
+        </div>
+        <span className="shrink-0 text-[12px] font-medium text-ink-soft underline underline-offset-4">{t('View')}</span>
+      </Link>
 
       <QueuedList />
 

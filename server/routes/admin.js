@@ -14,6 +14,7 @@ import { parseStatement, matchStatement, recordMatches } from '../bankImport.js'
 import { importStockCsv, getStockSummary, getEnrichedCatalog } from '../stockImport.js';
 import { listCrdBills, recordCrdPayment, unmarkBillCrd, createOldCrdBill, importOldCrdFile } from '../crd.js';
 import { listCreditNotes, createCreditNote, updateCreditNoteStatus, deleteCreditNote, importCreditNotesFile } from '../cn.js';
+import { listBeats, upsertBeat, updateBeat, deleteBeat, linkSalesmanBeats, seedDefaultBeats } from '../beats.js';
 
 export const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -671,7 +672,7 @@ const csvCell = (v) => {
  * wipe. Password hashes are stripped from the users table for safety.
  */
 const BACKUP_TABLES = [
-  'users', 'shops', 'products', 'stock_batches', 'credit_notes',
+  'users', 'shops', 'products', 'stock_batches', 'credit_notes', 'beat_schedules',
   'bills', 'bill_items', 'collections', 'cash_denominations',
   'bank_matches', 'short_items', 'cancellations', 'bill_edits', 'day_sessions',
 ];
@@ -1009,5 +1010,64 @@ router.post('/credit-notes/import', upload.single('file'), async (req, res, next
     next(err);
   } finally {
     try { fs.unlinkSync(file.path); } catch { /* already gone */ }
+  }
+});
+
+/* ----------------------------------------------------- weekly beat plan --- */
+
+router.get('/beats', async (req, res, next) => {
+  try {
+    const salesmanId = num(req.query.salesmanId);
+    const dayOfWeek = num(req.query.day);
+    const date = req.query.date ? String(req.query.date) : undefined;
+    res.json(await listBeats({ date, dayOfWeek, salesmanId }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.post('/beats', async (req, res, next) => {
+  try {
+    res.status(201).json(await upsertBeat(req.body || {}));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.patch('/beats/:id', async (req, res, next) => {
+  try {
+    res.json(await updateBeat({ id: Number(req.params.id), payload: req.body || {} }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.delete('/beats/:id', async (req, res, next) => {
+  try {
+    res.json(await deleteBeat({ id: Number(req.params.id) }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.post('/beats/link', async (req, res, next) => {
+  try {
+    res.json(await linkSalesmanBeats(req.body || {}));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.post('/beats/seed-defaults', async (req, res, next) => {
+  try {
+    res.json(await seedDefaultBeats({ overwrite: Boolean(req.body?.overwrite) }));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
   }
 });

@@ -383,6 +383,7 @@ router.get('/shops', handle(async (req, res) => {
 import { getEnrichedCatalog, getFieldFefoAlerts } from '../stockImport.js';
 import { markBillCrd, unmarkBillCrd, listCrdBills, createOldCrdBill } from '../crd.js';
 import { listCreditNotes, createCreditNote, updateCreditNoteStatus } from '../cn.js';
+import { getFieldBeats } from '../beats.js';
 
 router.get('/products', handle(async (req, res) => {
   const rows = await getEnrichedCatalog();
@@ -393,6 +394,11 @@ router.get('/field/fefo-alerts', handle(async (req, res) => {
   const daysRaw = Number(req.query.days);
   const maxDays = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 120 ? daysRaw : 60;
   res.json(await getFieldFefoAlerts({ maxDays }));
+}));
+
+router.get('/beats', handle(async (req, res) => {
+  const date = req.query.date ? String(req.query.date) : undefined;
+  res.json(await getFieldBeats({ user: req.user, date }));
 }));
 
 /* ---------------------------------------------------------- CRD bills --- */

@@ -19,10 +19,12 @@ const FieldUpload = lazy(() => import('./pages/field/Upload.jsx'));
 const Me = lazy(() => import('./pages/field/Me.jsx'));
 const EndDay = lazy(() => import('./pages/field/EndDay.jsx'));
 const FieldCrdBills = lazy(() => import('./pages/field/CrdBills.jsx'));
+const FieldBeats = lazy(() => import('./pages/field/Beats.jsx'));
 
 const Reconciliation = lazy(() => import('./pages/admin/Reconciliation.jsx'));
 const BankRecon = lazy(() => import('./pages/admin/BankRecon.jsx'));
 const Salesmen = lazy(() => import('./pages/admin/Salesmen.jsx'));
+const Beats = lazy(() => import('./pages/admin/Beats.jsx'));
 const Attendance = lazy(() => import('./pages/admin/Attendance.jsx'));
 const SalesmanDetail = lazy(() => import('./pages/admin/SalesmanDetail.jsx'));
 const CollectionReport = lazy(() => import('./pages/admin/CollectionReport.jsx'));
@@ -122,6 +124,7 @@ export default function App() {
               <Route path="me" element={<Me />} />
               <Route path="crd" element={<FieldCrdBills key="field-crd" initialTab="crd" />} />
               <Route path="cn" element={<FieldCrdBills key="field-cn" initialTab="cn" />} />
+              <Route path="beats" element={<FieldBeats />} />
               <Route path="end" element={<EndDay />} />
             </Route>
 
@@ -129,6 +132,7 @@ export default function App() {
               <Route index element={<Reconciliation />} />
               <Route path="collection" element={<CollectionReport />} />
               <Route path="salesmen" element={<Salesmen />} />
+              <Route path="beats" element={<Beats />} />
               <Route path="attendance" element={<Attendance />} />
               <Route path="salesmen/:id" element={<SalesmanDetail />} />
               <Route path="shops" element={<Shops />} />

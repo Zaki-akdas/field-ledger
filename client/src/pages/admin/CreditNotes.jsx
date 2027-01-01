@@ -34,7 +34,7 @@ const blankAdd = () => ({
 export default function CreditNotes() {
   useTitle('Credit notes (CN)');
   const { t } = useI18n();
-  const { salesmanId, setSalesman } = useRange();
+  const { from, to, salesmanId, setSalesman } = useRange();
   const { push } = useToast();
   const fileRef = useRef(null);
 
@@ -57,7 +57,9 @@ export default function CreditNotes() {
   const [importError, setImportError] = useState(null);
   const [importResult, setImportResult] = useState(null);
 
-  const { data, loading, error, reload } = useApi(`/admin/credit-notes${salesmanId ? `?salesmanId=${salesmanId}` : ''}`);
+  const { data, loading, error, reload } = useApi(
+    `/admin/credit-notes?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`,
+  );
   const people = useApi('/salesmen');
   const salesmen = people.data?.salesmen || [];
 
@@ -178,7 +180,7 @@ export default function CreditNotes() {
   const runExport = async (format) => {
     setExporting(format);
     try {
-      const name = await downloadExport('cn', salesmanId ? { salesmanId } : {}, format);
+      const name = await downloadExport('cn', { from, to, ...(salesmanId ? { salesmanId } : {}) }, format);
       push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');

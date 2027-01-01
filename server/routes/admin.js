@@ -6,7 +6,7 @@ import {
 } from '../db.js';
 import { assignBills } from '../mutations.js';
 import { requireAuth, requireRole, verifyPassword } from '../auth.js';
-import { todayISO, isoDaysAgo } from '../dates.js';
+import { todayISO } from '../dates.js';
 import { upload } from '../uploads.js';
 import fs from 'node:fs';
 import JSZip from 'jszip';
@@ -29,9 +29,11 @@ function istHHMM(utcTs) {
 }
 
 function rangeOf(req) {
+  const from = req.query.from || todayISO();
+  const to = req.query.to || req.query.from || todayISO();
   return {
-    from: req.query.from || isoDaysAgo(6),
-    to: req.query.to || todayISO(),
+    from,
+    to,
     salesmanId: num(req.query.salesmanId),
   };
 }
@@ -39,19 +41,18 @@ function rangeOf(req) {
 async function salesmanRows({ from, to, salesmanId }) {
   const where = salesmanId ? 'AND u.id = $1' : '';
   const args = salesmanId ? [salesmanId] : [];
-  const today = todayISO();
   const people = await q(`SELECT id, code, name, phone FROM users u WHERE u.role = 'salesman' AND u.active = 1 ${where} ORDER BY u.code`, args);
   if (people.length === 0) return [];
 
   // Bulk grouped queries: constant round-trips regardless of team size.
   const recMap = await reconcileBySalesman({ from, to, salesmanId });
-  const sessions = await q('SELECT * FROM day_sessions WHERE work_date = $1', [today]);
-  const lastCols = await q('SELECT salesman_id, MAX(created_at) AS t FROM collections GROUP BY salesman_id');
-  const todayBillsRows = await q('SELECT salesman_id, COUNT(*)::int AS n FROM bills WHERE bill_date = $1 GROUP BY salesman_id', [today]);
+  const sessions = await q('SELECT * FROM day_sessions WHERE work_date BETWEEN $1 AND $2 ORDER BY work_date ASC', [from, to]);
+  const lastCols = await q('SELECT salesman_id, MAX(created_at) AS t FROM collections WHERE collection_date BETWEEN $1 AND $2 GROUP BY salesman_id', [from, to]);
+  const rangeBillsRows = await q('SELECT salesman_id, COUNT(*)::int AS n FROM bills WHERE bill_date BETWEEN $1 AND $2 GROUP BY salesman_id', [from, to]);
 
   const sessMap = new Map(sessions.map((s) => [s.salesman_id, s]));
   const lastMap = new Map(lastCols.map((c) => [c.salesman_id, c.t]));
-  const billCntMap = new Map(todayBillsRows.map((b) => [b.salesman_id, b.n]));
+  const billCntMap = new Map(rangeBillsRows.map((b) => [b.salesman_id, b.n]));
 
   return people.map((p) => {
     const r = recMap.get(p.id) || emptyReconcile();
@@ -342,6 +343,23 @@ router.post('/salesmen/delete', async (req, res, next) => {
 
 router.get('/shops', async (req, res, next) => {
   try {
+    const hasRange = Boolean(req.query.from || req.query.to);
+    if (hasRange) {
+      const from = req.query.from || req.query.to;
+      const to = req.query.to || req.query.from;
+      const rows = await q(
+        `SELECT s.*, u.code AS salesman_code, u.name AS salesman_name,
+          COUNT(b.id)::int AS bill_count,
+          COALESCE(SUM(b.amount::numeric),0)::float8 AS billed
+        FROM shops s
+        JOIN bills b ON b.shop_id = s.id AND b.bill_date BETWEEN $1 AND $2
+        LEFT JOIN users u ON u.id = s.salesman_id
+        GROUP BY s.id, u.code, u.name
+        ORDER BY s.name`,
+        [from, to],
+      );
+      return res.json({ range: { from, to }, shops: rows });
+    }
     const rows = await q(
       `SELECT s.*, u.code AS salesman_code, u.name AS salesman_name,
         (SELECT COUNT(*)::int FROM bills b WHERE b.shop_id = s.id) AS bill_count,

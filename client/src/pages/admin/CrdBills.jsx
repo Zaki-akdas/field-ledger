@@ -36,7 +36,7 @@ const STATUS_LABEL = {
 export default function CrdBills() {
   useTitle('CRD bills');
   const { t } = useI18n();
-  const { salesmanId, setSalesman } = useRange();
+  const { from, to, salesmanId, setSalesman } = useRange();
   const { push } = useToast();
   const fileRef = useRef(null);
   const [filter, setFilter] = useState('open');
@@ -57,7 +57,9 @@ export default function CrdBills() {
   const [importError, setImportError] = useState(null);
   const [importResult, setImportResult] = useState(null);
 
-  const { data, loading, error, reload } = useApi(`/admin/crd-bills${salesmanId ? `?salesmanId=${salesmanId}` : ''}`);
+  const { data, loading, error, reload } = useApi(
+    `/admin/crd-bills?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`,
+  );
   const people = useApi('/salesmen');
   const salesmen = people.data?.salesmen || [];
 
@@ -179,7 +181,7 @@ export default function CrdBills() {
   const runExport = async (format) => {
     setExporting(format);
     try {
-      const name = await downloadExport('crd', salesmanId ? { salesmanId } : {}, format);
+      const name = await downloadExport('crd', { from, to, ...(salesmanId ? { salesmanId } : {}) }, format);
       push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');

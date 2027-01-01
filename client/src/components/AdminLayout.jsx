@@ -327,9 +327,25 @@ export default function AdminLayout() {
   const unreadErrors = useUnreadErrors(onErrorsPage);
   const { health, refreshing } = useSystemHealth();
 
+  const today = todayISO();
+  const from = params.get('from') || today;
+  const to = params.get('to') || from;
+  const salesmanId = params.get('salesman') || '';
+  const isSingleDay = from === to;
+  const [rangeMode, setRangeMode] = useState(!isSingleDay);
+
+  useEffect(() => {
+    if (!isSingleDay) setRangeMode(true);
+  }, [isSingleDay]);
+
+  const navSearch = params.toString() ? `?${params.toString()}` : '';
+  const navTo = (pathname) => (navSearch ? { pathname, search: navSearch } : pathname);
+
   // Live updates — subscribe so pages can react to data changes (badge counts etc.)
   useRealtime();
-  const { data: pendingSummary, loading: pendingLoading } = useApi('/admin/bills/pending-summary');
+  const { data: pendingSummary, loading: pendingLoading } = useApi(
+    `/admin/bills/pending-summary?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`,
+  );
   const salesmenList = useApi('/salesmen');
 
   // Ctrl+K / Cmd+K opens the quick-jump command palette anywhere in admin.
@@ -344,22 +360,43 @@ export default function AdminLayout() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const today = todayISO();
-  const from = params.get('from') || shiftISO(today, -6);
-  const to = params.get('to') || today;
-  const salesmanId = params.get('salesman') || '';
+  const setDay = useCallback((day) => {
+    if (!day) return;
+    const p = new URLSearchParams(params);
+    p.set('from', day);
+    p.set('to', day);
+    setParams(p, { replace: true });
+    setRangeMode(false);
+  }, [params, setParams]);
 
   const setRange = useCallback((next) => {
     const p = new URLSearchParams(params);
-    if (next.from) p.set('from', next.from);
-    if (next.to) p.set('to', next.to);
+    const nextFrom = next.from ?? from;
+    const nextTo = next.to ?? to;
+    if (next.from && next.from > nextTo) {
+      p.set('from', next.from);
+      p.set('to', next.from);
+    } else if (next.to && next.to < nextFrom) {
+      p.set('from', next.to);
+      p.set('to', next.to);
+    } else {
+      if (next.from) p.set('from', next.from);
+      if (next.to) p.set('to', next.to);
+    }
     setParams(p, { replace: true });
-  }, [params, setParams]);
+  }, [params, setParams, from, to]);
 
   const preset = (days) => () => {
     const p = new URLSearchParams(params);
-    if (days === 0) { p.set('from', today); p.set('to', today); }
-    else { p.set('from', shiftISO(today, -(days - 1))); p.set('to', today); }
+    if (days === 0) {
+      p.set('from', today);
+      p.set('to', today);
+      setRangeMode(false);
+    } else {
+      p.set('from', shiftISO(today, -(days - 1)));
+      p.set('to', today);
+      setRangeMode(true);
+    }
     setParams(p, { replace: true });
   };
 
@@ -385,11 +422,11 @@ export default function AdminLayout() {
     }
   };
 
-  const rangeValue = useMemo(() => ({ from, to, salesmanId, setRange, setSalesman: (id) => {
+  const rangeValue = useMemo(() => ({ from, to, salesmanId, isSingleDay, setDay, setRange, setSalesman: (id) => {
     const p = new URLSearchParams(params);
     if (id) p.set('salesman', id); else p.delete('salesman');
     setParams(p, { replace: true });
-  } }), [from, to, salesmanId, setRange, params, setParams]);
+  } }), [from, to, salesmanId, isSingleDay, setDay, setRange, params, setParams]);
 
   return (
     <RangeContext.Provider value={rangeValue}>
@@ -399,7 +436,7 @@ export default function AdminLayout() {
             sections stay reachable on short screens. Mobile uses horizontal pills. */}
         <aside className="lg:sticky lg:top-0 lg:h-screen lg:w-[248px] lg:shrink-0 lg:border-r lg:border-line lg:bg-surface lg:flex lg:flex-col lg:overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4 lg:block lg:py-4">
-            <Link to="/admin" className="flex shrink-0 items-center gap-2">
+            <Link to={navTo('/admin')} className="flex shrink-0 items-center gap-2">
               <BrandMark size="sm" />
               <div className="min-w-0">
                 <p className="whitespace-nowrap text-[14.5px] font-semibold leading-tight tracking-tight lg:text-[15px]">{t('Field Ledger')}</p>
@@ -437,7 +474,7 @@ export default function AdminLayout() {
               return (
                 <NavLink
                   key={item.to}
-                  to={item.to}
+                  to={navTo(item.to)}
                   end={item.end}
                   aria-current={isActive ? 'page' : undefined}
                   className={cx(
@@ -471,7 +508,7 @@ export default function AdminLayout() {
                     return (
                       <NavLink
                         key={item.to}
-                        to={item.to}
+                        to={navTo(item.to)}
                         end={item.end}
                         aria-current={isActive ? 'page' : undefined}
                         className={cx(
@@ -507,7 +544,7 @@ export default function AdminLayout() {
                 <span>{t('Loading open bills…')}</span>
               </div>
             ) : pendingSummary?.total ? (
-              <Link to="/admin/pending" className="block rounded-lg -mx-1.5 px-1.5 py-1 transition-colors hover:bg-paper text-[11.5px] text-ink-soft">
+              <Link to={navTo('/admin/pending')} className="block rounded-lg -mx-1.5 px-1.5 py-1 transition-colors hover:bg-paper text-[11.5px] text-ink-soft">
                 <div className="flex items-center justify-between">
                   <span className="text-ink-faint">{t('Open bills this period')}</span>
                   <span className={cx('num font-semibold', pendingSummary.total.open === 0 ? 'text-settled' : pendingSummary.total.outstanding > 0 ? 'text-attention' : 'text-ink')}>
@@ -588,23 +625,69 @@ export default function AdminLayout() {
                     {t(label)}
                   </button>
                 ))}
-                <span className="hidden min-[520px]:inline px-0.5 text-[12px] text-ink-faint">{t('or')}</span>
-                <div className="grid w-full grid-cols-2 gap-1.5 min-[520px]:flex min-[520px]:w-auto min-[520px]:items-center">
-                  <input
-                    type="date"
-                    value={from}
-                    onChange={(e) => setRange({ from: e.target.value })}
-                    className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
-                    aria-label={t('From date')}
-                  />
-                  <input
-                    type="date"
-                    value={to}
-                    onChange={(e) => setRange({ to: e.target.value })}
-                    className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
-                    aria-label={t('To date')}
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (rangeMode) setDay(from);
+                    else setRangeMode(true);
+                  }}
+                  aria-pressed={rangeMode}
+                  className={cx(
+                    'rounded-md border px-2.5 py-1.5 min-h-[36px] text-[12.5px] font-medium transition-colors sm:px-3 sm:min-h-[38px]',
+                    rangeMode && activePreset === null
+                      ? 'border-ink bg-ink text-paper'
+                      : 'border-line bg-surface text-ink-soft hover:border-line-strong',
+                  )}
+                >
+                  {t('Range')}
+                </button>
+
+                {!rangeMode && isSingleDay ? (
+                  <div className="flex w-full items-center gap-1 min-[520px]:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setDay(shiftISO(from, -1))}
+                      aria-label={t('Previous day')}
+                      title={t('Previous day')}
+                      className="inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-md border border-line bg-surface text-[16px] leading-none text-ink-soft transition-colors hover:border-line-strong hover:text-ink min-[520px]:h-[38px] min-[520px]:w-[38px]"
+                    >
+                      ‹
+                    </button>
+                    <input
+                      type="date"
+                      value={from}
+                      onChange={(e) => setDay(e.target.value)}
+                      className="num h-[36px] min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-[12.5px] min-[520px]:h-[38px] min-[520px]:w-[144px] min-[520px]:flex-none"
+                      aria-label={t('Select date')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDay(shiftISO(from, 1))}
+                      aria-label={t('Next day')}
+                      title={t('Next day')}
+                      className="inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-md border border-line bg-surface text-[16px] leading-none text-ink-soft transition-colors hover:border-line-strong hover:text-ink min-[520px]:h-[38px] min-[520px]:w-[38px]"
+                    >
+                      ›
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid w-full grid-cols-2 gap-1.5 min-[520px]:flex min-[520px]:w-auto min-[520px]:items-center">
+                    <input
+                      type="date"
+                      value={from}
+                      onChange={(e) => setRange({ from: e.target.value })}
+                      className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
+                      aria-label={t('From date')}
+                    />
+                    <input
+                      type="date"
+                      value={to}
+                      onChange={(e) => setRange({ to: e.target.value })}
+                      className="num h-[36px] w-full min-w-0 min-[520px]:h-[38px] min-[520px]:w-[134px] rounded-md border border-line bg-surface px-2 text-[12px] sm:px-2.5 sm:text-[12.5px]"
+                      aria-label={t('To date')}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </header>

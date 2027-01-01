@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useApi, useTitle } from '../../lib/hooks.js';
+import { useRange } from '../../components/AdminLayout.jsx';
 import { useToast } from '../../lib/context.jsx';
 import { api } from '../../lib/api.js';
 import { money } from '../../lib/format.js';
@@ -11,6 +12,7 @@ import {
 export default function Shops() {
   useTitle('Shops');
   const { t } = useI18n();
+  const { from, to } = useRange();
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(new Set());
   const [busy, setBusy] = useState(false);
@@ -19,7 +21,7 @@ export default function Shops() {
   const [deleting, setDeleting] = useState(null);      // single soft delete
   const [bulkDeleting, setBulkDeleting] = useState(false); // bulk soft delete
   const { push } = useToast();
-  const { data, loading, error, reload } = useApi('/admin/shops');
+  const { data, loading, error, reload } = useApi(`/admin/shops?from=${from}&to=${to}`);
 
   const shops = useMemo(() => {
     const list = data?.shops || [];

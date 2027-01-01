@@ -20,7 +20,7 @@ function ageDays(billDate, today) {
 export default function PendingBills() {
   useTitle('Pending bills');
   const { t } = useI18n();
-  const { salesmanId, setSalesman } = useRange();
+  const { from, to, salesmanId, setSalesman } = useRange();
   const { push } = useToast();
   const [filter, setFilter] = useState('all'); // all | pending | partial | noted
   const [ageBucket, setAgeBucket] = useState('all'); // all | today | d1_3 | d4_7 | d7p
@@ -28,7 +28,9 @@ export default function PendingBills() {
   const [editing, setEditing] = useState(null);
   const [exporting, setExporting] = useState(null);
 
-  const { data, loading, error, reload } = useApi(`/admin/pending-bills${salesmanId ? `?salesmanId=${salesmanId}` : ''}`);
+  const { data, loading, error, reload } = useApi(
+    `/admin/pending-bills?from=${from}&to=${to}${salesmanId ? `&salesmanId=${salesmanId}` : ''}`,
+  );
   const people = useApi('/salesmen');
 
   const today = data?.summary?.today || todayISO();
@@ -85,7 +87,7 @@ export default function PendingBills() {
   const exportPending = async (format) => {
     setExporting(format);
     try {
-      const name = await downloadExport('pending', salesmanId ? { salesmanId } : {}, format);
+      const name = await downloadExport('pending', { from, to, ...(salesmanId ? { salesmanId } : {}) }, format);
       push(t(format === 'pdf' ? 'PDF file ready — {name}' : 'Excel file ready — {name}', { name }), 'success');
     } catch (err) {
       push(err.message, 'error');
@@ -115,9 +117,9 @@ export default function PendingBills() {
         <>
           <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <Card className="p-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('All open bills')}</p>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Open bills')}</p>
               <p className="num mt-1 text-[22px] leading-none font-medium">{summary.total_count}</p>
-              <p className="mt-1 text-[12px] text-ink-faint">{t('Across all dates')}</p>
+              <p className="mt-1 text-[12px] text-ink-faint">{from === to ? dateLabel(from) : `${dateLabel(from)} → ${dateLabel(to)}`}</p>
             </Card>
             <Card className="p-3.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">{t('Total outstanding')}</p>

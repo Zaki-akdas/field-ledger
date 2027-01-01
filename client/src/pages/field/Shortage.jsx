@@ -77,6 +77,7 @@ export default function Shortage({ mode = 'shortage' }) {
     if (filled.length === 0) { setError(t(isReturn ? 'Name the product being returned.' : 'Name the product that came up short.')); return; }
     for (const i of filled) {
       if (!Number(i.qty) || Number(i.qty) <= 0) { setError(t('Enter a quantity for {product}.', { product: i.product })); return; }
+      if (Number(i.rate) < 0 || !Number.isFinite(Number(i.rate || 0))) { setError(t('Enter a valid rate for {product}.', { product: i.product })); return; }
       if (!i.reason) { setError(t(isReturn ? 'Say why {product} was returned.' : 'Say why {product} was short.', { product: i.product })); return; }
     }
     setError(null);
@@ -225,7 +226,7 @@ export default function Shortage({ mode = 'shortage' }) {
             <span className="text-[12.5px] text-ink-soft">{t(isReturn ? 'Total returned' : 'Total shortage')}</span>
             <span className={cx('num text-[20px] font-medium', total > 0 && 'text-attention')}>₹{money2(total)}</span>
           </div>
-          <Btn variant="danger" size="lg" block disabled={busy || total <= 0} onClick={submit}>
+          <Btn variant="danger" size="lg" block disabled={busy || !items.some((i) => i.product.trim() && Number(i.qty) > 0 && i.reason)} onClick={submit}>
             {busy ? t('Saving…') : `${t(isReturn ? 'Record return' : 'Report shortage')} · ₹${money(total)}`}
           </Btn>
         </div>

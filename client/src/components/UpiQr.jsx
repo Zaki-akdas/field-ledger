@@ -5,7 +5,12 @@ import { useI18n } from '../lib/i18n.jsx';
 /** Fetched once per session — the payee never changes mid-day. */
 let configPromise = null;
 function upiConfig() {
-  if (!configPromise) configPromise = api.get('/upi').catch(() => ({ enabled: false }));
+  if (!configPromise) {
+    configPromise = api.get('/upi').catch(() => {
+      configPromise = null;
+      return { enabled: false };
+    });
+  }
   return configPromise;
 }
 

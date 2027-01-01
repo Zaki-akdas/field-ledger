@@ -331,7 +331,11 @@ export default function Stock() {
                   col('Expiry', (b) => (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Pill tone={URGENCY_TONE[b.urgency]}>
-                        {b.days_left <= 0 ? t('Expires today') : t('{days}d left', { days: b.days_left })}
+                        {b.days_left < 0
+                          ? t('Expired {days}d ago', { days: Math.abs(b.days_left) })
+                          : b.days_left === 0
+                            ? t('Expires today')
+                            : t('{days}d left', { days: b.days_left })}
                       </Pill>
                       <span className="num text-[11.5px] text-ink-faint">{dateLabel(b.exp_date)}</span>
                     </div>

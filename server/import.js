@@ -110,18 +110,20 @@ function cellVal(cell) {
 function parseNumber(v) {
   if (typeof v === 'number') return v;
   if (v == null || v === '') return NaN;
-  const cleaned = String(v).replace(/[^0-9.-]/g, '');
+  const cleaned = String(v)
+    .replace(/\b(?:rs\.?|inr)\b/gi, '')
+    .replace(/₹|\/-|,|\s/g, '')
+    .replace(/[^0-9.-]/g, '');
   if (!cleaned) return NaN;
   return Number(cleaned);
 }
 
 function cellDate(v) {
   if (v instanceof Date) {
-    // ExcelJS hands date cells back as local-midnight Dates; toISOString()
-    // would shift them a day back in any non-UTC timezone, so read the
-    // calendar components as written in the cell.
+    // ExcelJS hands date cells back as UTC-midnight Dates; read UTC calendar
+    // components so negative-offset servers don't shift dates back a day.
     const p = (n) => String(n).padStart(2, '0');
-    return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+    return `${v.getUTCFullYear()}-${p(v.getUTCMonth() + 1)}-${p(v.getUTCDate())}`;
   }
   if (typeof v === 'number') {
     const d = new Date(Math.round((v - 25569) * 86400 * 1000));
@@ -191,7 +193,7 @@ function parseOrderSheet(ws, map, headerRowNumber, { defaultDate, useFileDate = 
     const date = (useFileDate ? cellDate(get(row, 'bill_date')) : null) || defaultDate;
 
     if (!invoiceNo && !Number.isFinite(rawAmount) && !shopName) return;
-    if (!invoiceNo && isSummaryRow(row)) return;
+    if (isSummaryRow(row) && (!invoiceNo || /^(total|grand\s*total|sub\s*total|subtotal)$/i.test(invoiceNo))) return;
 
     if (!invoiceNo) { skipped.push({ row: rowNumber, reason: 'No invoice number in this row.' }); return; }
     if (!Number.isFinite(rawAmount) || rawAmount <= 0) { skipped.push({ row: rowNumber, invoice_no: invoiceNo, reason: 'Amount is missing or zero.' }); return; }
@@ -227,11 +229,11 @@ function parseItemSheet(ws, map, headerRowNumber, { defaultDate, useFileDate = t
     const invoiceNo = String(invRaw ?? ordRaw ?? '').trim();
     const itemName = String(get(row, 'item_name') ?? '').trim();
     if (!invoiceNo && !itemName) return;
-    if (!invoiceNo && isSummaryRow(row)) return;
+    if (isSummaryRow(row) && (!invoiceNo || /^(total|grand\s*total|sub\s*total|subtotal)$/i.test(invoiceNo))) return;
     if (!invoiceNo || !itemName) return;
 
     const txnType = String(get(row, 'txn_type') ?? '').trim();
-    if (txnType && !/sale/i.test(txnType)) return;
+    if (txnType && (!/sale/i.test(txnType) || /return|cancel|credit\s*note|order|estimate|quote/i.test(txnType))) return;
 
     const qty = parseNumber(get(row, 'qty'));
     const unitPrice = parseNumber(get(row, 'unit_price'));

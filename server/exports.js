@@ -65,9 +65,6 @@ function istHHMM(utcTs) {
 export async function settlementData({ from, to, salesmanId }) {
   const params = salesmanId ? [from, to, salesmanId] : [from, to];
   const bWhere = salesmanId ? 'AND b.salesman_id = $3' : '';
-  const cWhere = salesmanId ? 'AND co.salesman_id = $3' : '';
-  const sWhere = salesmanId ? 'AND si.salesman_id = $3' : '';
-  const xWhere = salesmanId ? 'AND c.salesman_id = $3' : '';
   const hasChange = await hasCollectionChangeCols();
   const hasAtt = await hasAttendanceCols();
 
@@ -88,19 +85,19 @@ export async function settlementData({ from, to, salesmanId }) {
              ${hasChange ? 'co.change_mode' : 'NULL::text'} AS change_mode
       FROM collections co
       JOIN bills b ON b.id = co.bill_id
-      WHERE b.bill_date BETWEEN $1 AND $2 ${cWhere}
+      WHERE b.bill_date BETWEEN $1 AND $2 ${bWhere}
       ORDER BY co.id ASC`, params),
     q(`
       SELECT si.short_date, COALESCE(si.kind, 'shortage') AS kind, si.product, si.qty, si.rate,
              si.amount::float8 AS amount, si.reason, b.invoice_no, s.name AS shop_name
       FROM short_items si JOIN bills b ON b.id = si.bill_id JOIN shops s ON s.id = b.shop_id
-      WHERE si.short_date BETWEEN $1 AND $2 ${sWhere}
-      ORDER BY si.short_date ASC, b.invoice_no ASC`, params),
+      WHERE b.cancelled_at IS NULL AND b.bill_date BETWEEN $1 AND $2 ${bWhere}
+      ORDER BY b.bill_date ASC, b.invoice_no ASC`, params),
     q(`
       SELECT c.cancel_date, c.invoice_no, c.amount::float8 AS amount, c.reason, s.name AS shop_name
       FROM cancellations c JOIN bills b ON b.id = c.bill_id JOIN shops s ON s.id = b.shop_id
-      WHERE c.cancel_date BETWEEN $1 AND $2 ${xWhere}
-      ORDER BY c.cancel_date ASC, c.invoice_no ASC`, params),
+      WHERE b.bill_date BETWEEN $1 AND $2 ${bWhere}
+      ORDER BY b.bill_date ASC, c.invoice_no ASC`, params),
     salesmanId ? q1('SELECT id, code, name, phone FROM users WHERE id = $1', [salesmanId]) : null,
     salesmanId
       ? q(`SELECT * FROM day_sessions WHERE salesman_id = $1 AND work_date BETWEEN $2 AND $3 ORDER BY work_date DESC`, [salesmanId, from, to])

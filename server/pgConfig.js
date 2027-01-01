@@ -25,17 +25,26 @@ export function resolvePgUrl({ direct = false } = {}) {
 
 export function pgConfig(rawUrl = resolvePgUrl()) {
   const sslOff = process.env.DATABASE_SSL === 'false';
+  const rawCa = process.env.DATABASE_SSL_CA ? String(process.env.DATABASE_SSL_CA).replace(/\\n/g, '\n') : '';
+  const strictEnv = process.env.DATABASE_SSL_STRICT === 'true';
   let connectionString = String(rawUrl || '').trim();
+  let urlSslMode = '';
   if (connectionString && !sslOff) {
     try {
       const u = new URL(connectionString);
+      urlSslMode = (u.searchParams.get('sslmode') || '').toLowerCase();
       u.searchParams.delete('sslmode');
       u.searchParams.delete('pgbouncer');
       connectionString = u.toString();
     } catch { /* keep raw string if not URL-parseable */ }
   }
+  if (sslOff) return { connectionString, ssl: false };
+  const strict = Boolean(rawCa) || strictEnv || urlSslMode === 'verify-full' || urlSslMode === 'verify-ca';
   return {
     connectionString,
-    ssl: sslOff ? false : { rejectUnauthorized: false },
+    ssl: {
+      rejectUnauthorized: strict,
+      ...(rawCa ? { ca: rawCa } : {}),
+    },
   };
 }

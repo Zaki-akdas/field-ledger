@@ -24,9 +24,13 @@ async function findUserByCode(code) {
 export const router = Router();
 const handle = (fn) => (req, res, next) => { fn(req, res, next).catch(next); };
 
+const DUMMY_HASH = hashPassword('dummy-timing-equalizer-value');
+
 router.post('/login', handle(async (req, res) => {
   const { code, password } = req.body || {};
   if (!code || !password) return res.status(400).json({ error: 'Enter your login code and password.' });
+  const pw = String(password);
+  if (pw.length > 128) return res.status(400).json({ error: 'Password is too long.' });
   const attempted = String(code).trim().toLowerCase();
   const user = await findUserByCode(attempted);
   // Credentials are verified BEFORE the failure counters are consulted, so a
@@ -34,7 +38,8 @@ router.post('/login', handle(async (req, res) => {
   // salesman out for the full window (see loginThrottle.js). Each wrong
   // attempt records against its budgets; once a cap trips, further failures
   // get a 429 instead of a 401 until the window rolls or a success clears it.
-  if (!user || !verifyPassword(String(password), user.password_hash)) {
+  const ok = verifyPassword(pw, user ? user.password_hash : DUMMY_HASH) && Boolean(user);
+  if (!ok) {
     noteFailure(attempted, req.ip);
     if (overLimit(attempted, req.ip)) {
       res.set('Retry-After', '900');
@@ -72,9 +77,10 @@ router.post('/register', async (req, res, next) => {
     if (cleanName.length < 2 || cleanName.length > 60) {
       return res.status(400).json({ error: 'Enter your full name (2-60 characters).' });
     }
-    if (!password || String(password).length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (!password || String(password).length < 6 || String(password).length > 128) {
+      return res.status(400).json({ error: 'Password must be 6-128 characters.' });
     }
+    noteFailure('__register__' + req.ip, req.ip);
     const clash = await findUserByCode(cleanCode);
     if (clash) {
       return res.status(409).json({ error: 'That login code is already taken. Try another.' });
@@ -119,10 +125,19 @@ router.get('/me', requireAuth, (req, res) => {
 router.post('/reauth', requireAuth, handle(async (req, res) => {
   const { password } = req.body || {};
   if (!password) return res.status(400).json({ error: 'Enter your password to continue.' });
+  const pw = String(password);
+  if (pw.length > 128) return res.status(400).json({ error: 'Password is too long.' });
+  const reauthKey = `__reauth__${req.user.id}`;
+  if (overLimit(reauthKey, req.ip)) {
+    res.set('Retry-After', '900');
+    return res.status(429).json({ error: 'Too many failed password attempts. Please try again in 15 minutes.' });
+  }
   const user = await q1('SELECT * FROM users WHERE id = $1 AND active = 1', [req.user.id]);
-  if (!user || !verifyPassword(String(password), user.password_hash)) {
+  if (!user || !verifyPassword(pw, user.password_hash)) {
+    noteFailure(reauthKey, req.ip);
     return res.status(401).json({ error: 'That password is not correct. The action was not performed.' });
   }
+  clearSuccess(reauthKey, req.ip);
   const token = await createSession(user);
   res.json({ token, user: publicUser(user) });
 }));
@@ -133,8 +148,8 @@ router.post('/password', requireAuth, handle(async (req, res) => {
   if (!current || !verifyPassword(String(current), user.password_hash)) {
     return res.status(400).json({ error: 'Current password is wrong.' });
   }
-  if (!next || String(next).length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  if (!next || String(next).length < 6 || String(next).length > 128) {
+    return res.status(400).json({ error: 'New password must be 6-128 characters.' });
   }
   // No reuse of the known provisioned secrets — a rotation back to a
   // well-known default silently recreates the leak.

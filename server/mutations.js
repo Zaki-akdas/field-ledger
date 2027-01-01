@@ -58,11 +58,17 @@ export async function createBill({ payload = {}, user }) {
   const date = payload.bill_date || todayISO();
   const isExtra = Boolean(payload.is_extra && payload.is_extra !== '0' && payload.is_extra !== 'false');
   const extraNote = isExtra ? String(payload.extra_note || '').trim().slice(0, 200) || null : null;
-  const clientId = payload.client_id ? String(payload.client_id) : null;
+  const rawClientId = payload.client_id ? String(payload.client_id).trim() : null;
+  const clientId = rawClientId && /^[a-zA-Z0-9._-]{1,128}$/.test(rawClientId) ? rawClientId : null;
 
   if (clientId) {
-    const existing = await q1('SELECT id FROM bills WHERE client_id = $1', [clientId]);
-    if (existing) return { bill: await billRow(existing.id), deduped: true };
+    const existing = await q1('SELECT id, salesman_id FROM bills WHERE client_id = $1', [clientId]);
+    if (existing) {
+      if (user.role !== 'admin' && existing.salesman_id !== user.id) {
+        throw new HttpError(409, 'A conflicting client reference was submitted. Retry with a fresh entry.');
+      }
+      return { bill: await billRow(existing.id), deduped: true };
+    }
   }
 
   // Find or create shop
@@ -297,10 +303,14 @@ export async function recordCollection({ payload = {}, user }) {
   if (!bill) throw new HttpError(404, 'Bill not found.');
   assertOwnBill(user, bill);
 
-  const cid = payload.client_id ? String(payload.client_id) : null;
+  const rawCid = payload.client_id ? String(payload.client_id).trim() : null;
+  const cid = rawCid && /^[a-zA-Z0-9._-]{1,128}$/.test(rawCid) ? rawCid : null;
   if (cid) {
-    const existing = await q1("SELECT bill_id FROM collections WHERE client_id LIKE $1 LIMIT 1", [`${cid}:%`]);
-    if (existing) return { bill: await billRow(existing.bill_id), deduped: true };
+    const existing = await q1(
+      "SELECT bill_id FROM collections WHERE bill_id = $1 AND split_part(client_id, ':', 1) = $2 LIMIT 1",
+      [bill.id, cid],
+    );
+    if (existing) return { bill: await billRow(bill.id), deduped: true };
   }
 
   if (bill.cancelled_at) {
@@ -342,9 +352,18 @@ export async function recordCollection({ payload = {}, user }) {
           throw new HttpError(422, `Cash received (₹${tenderedAmount.toLocaleString('en-IN')}) doesn't match collected (₹${amount.toLocaleString('en-IN')}) + change returned (₹${changeReturned.toLocaleString('en-IN')}). Check the amounts below.`);
         }
       }
-      const counted = (e.denominations || []).reduce((a, d) => a + Number(d.denom) * Number(d.count), 0);
+      const denoms = Array.isArray(e.denominations) ? e.denominations : [];
+      let counted = 0;
+      for (const d of denoms) {
+        const dv = Number(d?.denom);
+        const cv = Number(d?.count);
+        if (!Number.isInteger(dv) || dv <= 0 || !Number.isInteger(cv) || cv < 0) {
+          throw new HttpError(422, 'Enter valid whole-number cash denominations and counts.');
+        }
+        counted += dv * cv;
+      }
       const expectedCount = changeReturned > 0 ? tenderedAmount : amount;
-      if (Math.abs(counted - expectedCount) > 0.5) {
+      if (!Number.isFinite(counted) || Math.abs(counted - expectedCount) > 0.5) {
         const msg = changeReturned > 0
           ? `Cash counted (₹${counted.toLocaleString('en-IN')}) doesn't match the cash received (₹${expectedCount.toLocaleString('en-IN')} = ₹${amount.toLocaleString('en-IN')} collected + ₹${changeReturned.toLocaleString('en-IN')} change returned). Re-count the bundle below.`
           : `Cash counted (₹${counted.toLocaleString('en-IN')}) doesn't match the cash amount entered (₹${amount.toLocaleString('en-IN')}). Re-count the bundle below.`;
@@ -368,8 +387,11 @@ export async function recordCollection({ payload = {}, user }) {
   }
 
   const total = round2(clean.reduce((a, e) => a + e.amount, 0));
-  if (payload.declared_total != null && Math.abs(Number(payload.declared_total) - total) > 1) {
-    throw new HttpError(422, `Amount entered (₹${Number(payload.declared_total).toLocaleString('en-IN')}) doesn't match the sum of ${clean.map((e) => MODE_LABEL[e.mode].toLowerCase()).join(' + ')} (₹${total.toLocaleString('en-IN')}). Check the entries below.`);
+  if (payload.declared_total != null && payload.declared_total !== '') {
+    const decl = Number(payload.declared_total);
+    if (!Number.isFinite(decl) || Math.abs(decl - total) > 1) {
+      throw new HttpError(422, `Amount entered (₹${Number.isFinite(decl) ? decl.toLocaleString('en-IN') : String(payload.declared_total)}) doesn't match the sum of ${clean.map((e) => MODE_LABEL[e.mode].toLowerCase()).join(' + ')} (₹${total.toLocaleString('en-IN')}). Check the entries below.`);
+    }
   }
 
   const outstanding = round2(bill.expected_amount - bill.collected_amount);
@@ -398,6 +420,24 @@ export async function recordCollection({ payload = {}, user }) {
   let inserted = 0;
   try {
     await tx(async (client) => {
+      // Lock the bill row inside the transaction to prevent concurrent
+      // double-collections, over-payments, or collect+cancel races.
+      const locked = await q1(
+        `SELECT b.amount, b.cancelled_at, b.invoice_no,
+                COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id), 0)::float8 AS short_amount,
+                COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount
+         FROM bills b WHERE b.id = $1 FOR UPDATE`,
+        [bill.id],
+        client,
+      );
+      if (!locked) throw new HttpError(404, 'Bill not found.');
+      if (locked.cancelled_at) {
+        throw new HttpError(409, `Invoice ${locked.invoice_no} is cancelled. Un-cancel it before collecting.`);
+      }
+      const liveOutstanding = round2(Number(locked.amount) - Number(locked.short_amount) - Number(locked.collected_amount));
+      if (total > liveOutstanding + 1) {
+        throw new HttpError(422, `Collected (₹${total.toLocaleString('en-IN')}) is more than the ₹${Math.max(0, liveOutstanding).toLocaleString('en-IN')} outstanding on invoice ${locked.invoice_no}. Split the extra onto another bill.`);
+      }
       const canStoreChange = await hasCollectionChangeCols(client);
       for (let i = 0; i < clean.length; i++) {
         const e = clean[i];
@@ -481,10 +521,11 @@ export async function cancelBill({ payload = {}, user }) {
   if (!bill) throw new HttpError(404, 'Bill not found.');
   assertOwnBill(user, bill);
 
-  const cid = payload.client_id ? String(payload.client_id) : null;
+  const rawCid = payload.client_id ? String(payload.client_id).trim() : null;
+  const cid = rawCid && /^[a-zA-Z0-9._-]{1,128}$/.test(rawCid) ? rawCid : null;
   if (cid) {
-    const existing = await q1('SELECT bill_id FROM cancellations WHERE client_id = $1', [cid]);
-    if (existing) return { bill: await billRow(existing.bill_id), deduped: true };
+    const existing = await q1('SELECT bill_id FROM cancellations WHERE bill_id = $1 AND client_id = $2', [bill.id, cid]);
+    if (existing) return { bill: await billRow(bill.id), deduped: true };
   }
 
   if (bill.cancelled_at) throw new HttpError(409, `Invoice ${bill.invoice_no} is already cancelled.`);
@@ -497,6 +538,18 @@ export async function cancelBill({ payload = {}, user }) {
   const date = todayISO();
   let inserted = false;
   await tx(async (client) => {
+    const locked = await q1(
+      `SELECT b.amount, b.cancelled_at, b.invoice_no,
+              COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount
+       FROM bills b WHERE b.id = $1 FOR UPDATE`,
+      [bill.id],
+      client,
+    );
+    if (!locked) throw new HttpError(404, 'Bill not found.');
+    if (locked.cancelled_at) throw new HttpError(409, `Invoice ${locked.invoice_no} is already cancelled.`);
+    if (Number(locked.collected_amount) > 0) {
+      throw new HttpError(422, `₹${Number(locked.collected_amount).toLocaleString('en-IN')} is already collected against invoice ${locked.invoice_no}. Reverse that collection first, then mark it cancelled.`);
+    }
     const r = await client.query(
       `INSERT INTO cancellations (bill_id, invoice_no, amount, reason, salesman_id, cancel_date, client_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -533,9 +586,13 @@ export async function addShortItems({ payload = {}, user }) {
   if (!bill) throw new HttpError(404, 'Bill not found.');
   assertOwnBill(user, bill);
 
-  const cid = payload.client_id ? String(payload.client_id) : null;
+  const rawCid = payload.client_id ? String(payload.client_id).trim() : null;
+  const cid = rawCid && /^[a-zA-Z0-9._-]{1,128}$/.test(rawCid) ? rawCid : null;
   if (cid) {
-    const existing = await q1("SELECT id FROM short_items WHERE client_id LIKE $1 LIMIT 1", [`${cid}:%`]);
+    const existing = await q1(
+      "SELECT id FROM short_items WHERE bill_id = $1 AND split_part(client_id, ':', 1) = $2 LIMIT 1",
+      [bill.id, cid],
+    );
     if (existing) return { bill: await billRow(bill.id), short_total: 0, deduped: true };
   }
 
@@ -569,6 +626,21 @@ export async function addShortItems({ payload = {}, user }) {
   const date = todayISO();
   let skipped = 0;
   await tx(async (client) => {
+    const locked = await q1(
+      `SELECT b.amount, b.cancelled_at, b.invoice_no,
+              COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id), 0)::float8 AS short_amount,
+              COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount
+       FROM bills b WHERE b.id = $1 FOR UPDATE`,
+      [bill.id],
+      client,
+    );
+    if (!locked) throw new HttpError(404, 'Bill not found.');
+    if (locked.cancelled_at) throw new HttpError(409, 'Bill is cancelled — a cancelled bill has no shortage.');
+    const liveMaxShort = round2(Number(locked.amount) - Number(locked.short_amount) - Number(locked.collected_amount));
+    if (round2(liveMaxShort - total) < -0.5) {
+      const label = defaultKind === 'return' ? 'Return' : 'Shortage';
+      throw new HttpError(422, `${label} of ₹${total.toLocaleString('en-IN')} is more than the ₹${Math.max(0, liveMaxShort).toLocaleString('en-IN')} uncollected balance left on invoice ${locked.invoice_no}. Check the quantity or rate.`);
+    }
     for (let idx = 0; idx < clean.length; idx++) {
       const it = clean[idx];
       const clientKey = cid ? `${cid}:${idx}` : null;

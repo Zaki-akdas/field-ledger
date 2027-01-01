@@ -170,7 +170,7 @@ export default function Upload() {
               </Btn>
               <Btn size="sm" onClick={downloadTemplate}>{t('Get the template')}</Btn>
             </div>
-            <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.pdf" className="hidden" onChange={(e) => run(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept=".xlsx,.csv,.pdf" className="hidden" onChange={(e) => run(e.target.files?.[0])} />
           </div>
         </Card>
       ) : (

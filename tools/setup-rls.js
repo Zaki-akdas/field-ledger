@@ -101,25 +101,33 @@ await c.query(`
 
   DO $$
   BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+      REVOKE ALL ON FUNCTION app_find_user_by_code(text) FROM anon;
+      REVOKE ALL ON FUNCTION app_session_user(text) FROM anon;
+      REVOKE ALL ON FUNCTION app_create_session(text, integer) FROM anon;
+      REVOKE ALL ON FUNCTION app_destroy_session(text) FROM anon;
+    END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-      GRANT EXECUTE ON FUNCTION app_find_user_by_code(text) TO authenticated;
-      GRANT EXECUTE ON FUNCTION app_session_user(text) TO authenticated;
-      GRANT EXECUTE ON FUNCTION app_create_session(text, integer) TO authenticated;
-      GRANT EXECUTE ON FUNCTION app_destroy_session(text) TO authenticated;
+      REVOKE ALL ON FUNCTION app_find_user_by_code(text) FROM authenticated;
+      REVOKE ALL ON FUNCTION app_session_user(text) FROM authenticated;
+      REVOKE ALL ON FUNCTION app_create_session(text, integer) FROM authenticated;
+      REVOKE ALL ON FUNCTION app_destroy_session(text) FROM authenticated;
     END IF;
   END
   $$;
 `);
-console.log('✓ Created SECURITY DEFINER pre-auth lookups: app_find_user_by_code(), app_session_user(), app_create_session(), app_destroy_session() (EXECUTE granted to authenticated)');
+console.log('✓ Created SECURITY DEFINER pre-auth lookups and revoked PUBLIC/anon/authenticated EXECUTE');
 
 // ────────────────────────────────────────────────────────────
-// 2. Enable RLS on all tables
+// 2. Enable RLS on all tables (wrapped in one transaction)
 // ────────────────────────────────────────────────────────────
+await c.query('BEGIN');
+try {
 const tables = [
   'users', 'sessions', 'shops', 'products', 'stock_batches', 'credit_notes',
   'bills', 'bill_items', 'collections', 'cash_denominations',
   'short_items', 'cancellations', 'day_sessions',
-  'bill_edits', 'bank_matches', 'trash', 'audit_log',
+  'bill_edits', 'bank_matches', 'trash', 'audit_log', 'error_reports',
 ];
 
 for (const table of tables) {
@@ -160,9 +168,14 @@ await c.query(`
   CREATE POLICY "users_update_admin" ON users
     FOR UPDATE USING (is_admin());
 
-  -- Users can update their own password
+  -- Users can update their own non-privileged profile fields (never role/active/rotation flag)
   CREATE POLICY "users_update_own" ON users
-    FOR UPDATE USING (id = current_user_id());
+    FOR UPDATE USING (id = current_user_id())
+    WITH CHECK (
+      id = current_user_id()
+      AND role = (SELECT u.role FROM users u WHERE u.id = current_user_id())
+      AND active = (SELECT u.active FROM users u WHERE u.id = current_user_id())
+    );
 `);
 console.log('✓ users policies');
 
@@ -204,9 +217,9 @@ console.log('✓ shops policies');
 
 // ── products ──
 await c.query(`
-  -- Products are public read (lookup table)
+  -- Products are readable by authenticated app users only
   CREATE POLICY "products_select_all" ON products
-    FOR SELECT USING (true);
+    FOR SELECT USING (current_user_id() IS NOT NULL);
 
   -- Only admins can modify products
   CREATE POLICY "products_insert_admin" ON products
@@ -222,9 +235,9 @@ console.log('✓ products policies');
 
 // ── stock_batches ──
 await c.query(`
-  -- All authenticated roles can read FEFO near-expiry & catalog stock
+  -- Authenticated app users can read FEFO near-expiry & catalog stock
   CREATE POLICY "stock_batches_select_all" ON stock_batches
-    FOR SELECT USING (true);
+    FOR SELECT USING (current_user_id() IS NOT NULL);
 
   CREATE POLICY "stock_batches_insert_admin" ON stock_batches
     FOR INSERT WITH CHECK (is_admin());
@@ -243,19 +256,19 @@ await c.query(`
     FOR SELECT USING (is_admin());
 
   CREATE POLICY "credit_notes_select_own" ON credit_notes
-    FOR SELECT USING (salesman_id = app_user_id());
+    FOR SELECT USING (salesman_id = current_user_id());
 
   CREATE POLICY "credit_notes_insert_admin" ON credit_notes
     FOR INSERT WITH CHECK (is_admin());
 
   CREATE POLICY "credit_notes_insert_own" ON credit_notes
-    FOR INSERT WITH CHECK (salesman_id = app_user_id());
+    FOR INSERT WITH CHECK (salesman_id = current_user_id());
 
   CREATE POLICY "credit_notes_update_admin" ON credit_notes
     FOR UPDATE USING (is_admin());
 
   CREATE POLICY "credit_notes_update_own" ON credit_notes
-    FOR UPDATE USING (salesman_id = app_user_id());
+    FOR UPDATE USING (salesman_id = current_user_id());
 
   CREATE POLICY "credit_notes_delete_admin" ON credit_notes
     FOR DELETE USING (is_admin());
@@ -497,8 +510,24 @@ await c.query(`
   -- recordAudit() under the owner connection.
   CREATE POLICY "audit_log_admin_select" ON audit_log
     FOR SELECT USING (is_admin());
+
+  CREATE POLICY "audit_log_admin_insert" ON audit_log
+    FOR INSERT WITH CHECK (is_admin());
 `);
 console.log('✓ audit_log policies');
+
+// ── error_reports (crash reports — admin-only read) ──
+await c.query(`
+  CREATE POLICY "error_reports_admin_select" ON error_reports
+    FOR SELECT USING (is_admin());
+`);
+console.log('✓ error_reports policies');
+
+await c.query('COMMIT');
+} catch (err) {
+  await c.query('ROLLBACK');
+  throw err;
+}
 
 // ────────────────────────────────────────────────────────────
 // 5. Verify

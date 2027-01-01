@@ -21,6 +21,9 @@ export default function RotatePassword() {
   const [busy, setBusy] = useState(false);
 
   if (!user) return <Navigate to="/login" replace />;
+  if (!user.must_change_password) {
+    return <Navigate to={user.role === 'admin' ? '/admin' : '/field/start'} replace />;
+  }
 
   const submit = async (e) => {
     e.preventDefault();

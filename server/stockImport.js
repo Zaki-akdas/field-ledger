@@ -153,9 +153,10 @@ function suggestedCdPct(price, mrp, daysLeft) {
   if (daysLeft === null || daysLeft > 60) return 0;
   const marginPct = mrp > 0 && price > 0 ? ((mrp - price) / mrp) * 100 : 0;
   const safeCap = Math.max(0, Math.min(10, Math.floor(marginPct - 5)));
-  if (daysLeft <= 15) return Math.min(safeCap, 8) || (daysLeft <= 7 ? 5 : 3);
-  if (daysLeft <= 30) return Math.min(safeCap, 5) || 3;
-  return Math.min(safeCap, 3) || 2;
+  if (safeCap <= 0) return 0;
+  if (daysLeft <= 15) return Math.min(safeCap, 8);
+  if (daysLeft <= 30) return Math.min(safeCap, 5);
+  return Math.min(safeCap, 3);
 }
 
 /**

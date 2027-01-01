@@ -26,6 +26,7 @@ export default function SalesmanDetail() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null); // bill pending reason-prompted delete
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [exporting, setExporting] = useState(null);
   const { push } = useToast();
 
@@ -212,7 +213,7 @@ export default function SalesmanDetail() {
               <div key={sess.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-[13.5px]">
                 <span className="num">{dateLabel(sess.work_date)}</span>
                 <span className="num text-ink-soft">
-                  {sess.started_at ? String(sess.started_at).slice(11, 16) : '—'} → {sess.ended_at ? String(sess.ended_at).slice(11, 16) : t('open')}
+                  {sess.started_at ? new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(String(sess.started_at)) ? sess.started_at : `${String(sess.started_at).replace(' ', 'T')}Z`).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—'} → {sess.ended_at ? new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(String(sess.ended_at)) ? sess.ended_at : `${String(sess.ended_at).replace(' ', 'T')}Z`).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : t('open')}
                 </span>
                 {sess.closing_note && <span className="text-ink-soft">{sess.closing_note}</span>}
               </div>
@@ -226,9 +227,11 @@ export default function SalesmanDetail() {
       <DeleteSheet
         open={!!deleting}
         onClose={() => setDeleting(null)}
+        busy={deleteBusy}
         title={deleting ? t('Delete {invoice}?', { invoice: deleting.invoice_no }) : ''}
         description={deleting ? t('The bill is removed from the ledger. This cannot be undone from the app.') : ''}
         onConfirm={async (reason) => {
+          setDeleteBusy(true);
           try {
             await api.del(`/admin/bills/${deleting.id}`, { body: { reason } });
             push(t('Deleted {invoice}', { invoice: deleting.invoice_no }), 'success');
@@ -236,6 +239,9 @@ export default function SalesmanDetail() {
             reload();
           } catch (err) {
             push(err.message, 'error');
+            throw err;
+          } finally {
+            setDeleteBusy(false);
           }
         }}
       />

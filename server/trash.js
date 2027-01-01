@@ -179,13 +179,19 @@ export async function restoreTrash({ trashId, user }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can restore records.');
   const id = Number(trashId);
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'That trash entry is gone (already restored, purged, or expired).');
-  const entry = await q1('SELECT * FROM trash WHERE id = $1 AND purged_at IS NULL', [id]);
-  if (!entry) throw new HttpError(404, 'That trash entry is gone (already restored, purged, or expired).');
-  if (entry.expires_at <= new Date().toISOString().slice(0, 19).replace('T', ' ')) {
-    throw new HttpError(410, 'That entry expired — restore is no longer possible.');
-  }
-  await restoreFromTrash(entry.payload);
-  await q("UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1 WHERE id = $2", [user.id, entry.id]);
+  const entry = await tx(async (client) => {
+    const row = await q1('SELECT * FROM trash WHERE id = $1 AND purged_at IS NULL FOR UPDATE', [id], client);
+    if (!row) throw new HttpError(404, 'That trash entry is gone (already restored, purged, or expired).');
+    if (row.expires_at <= new Date().toISOString().slice(0, 19).replace('T', ' ')) {
+      throw new HttpError(410, 'That entry expired — restore is no longer possible.');
+    }
+    await restoreFromTrash(row.payload);
+    await client.query(
+      "UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1 WHERE id = $2 AND purged_at IS NULL",
+      [user.id, row.id],
+    );
+    return row;
+  }, user);
   await recordAudit({
     action: 'restore', entity: entry.entity, entityId: entry.entity_id,
     label: entry.label,
@@ -196,12 +202,18 @@ export async function restoreTrash({ trashId, user }) {
 }
 
 /** Wipe one trash entry for good (no restore possible afterwards). */
-export async function purgeTrash({ trashId, user, reason }) {
+export async function purgeTrash({ trashId, user, reason, password }) {
   if (user.role !== 'admin') throw new HttpError(403, 'Only the office can empty the bin.');
+  if (!password) throw new HttpError(400, 'Enter your password to permanently delete this entry.');
+  const { verifyPassword } = await import('./auth.js');
+  const actorRow = await q1('SELECT password_hash FROM users WHERE id = $1 AND active = 1', [user.id]);
+  if (!actorRow || !verifyPassword(String(password), actorRow.password_hash)) {
+    throw new HttpError(401, 'That password is not correct. Nothing was deleted.');
+  }
   const id = Number(trashId);
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'Trash entry not found (already purged or expired).');
   const r = await q(
-    "UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1 WHERE id = $2 AND purged_at IS NULL RETURNING id, label, entity, entity_id",
+    "UPDATE trash SET purged_at = (now() AT TIME ZONE 'utc')::text, purged_by = $1, payload = '{}'::jsonb WHERE id = $2 AND purged_at IS NULL RETURNING id, label, entity, entity_id",
     [user.id, id],
   );
   if (!r[0]) throw new HttpError(404, 'Trash entry not found (already purged or expired).');

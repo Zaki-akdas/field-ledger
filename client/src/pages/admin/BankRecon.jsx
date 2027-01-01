@@ -35,7 +35,7 @@ export default function BankRecon() {
   const [doneMsg, setDoneMsg] = useState(null);
   const [dragging, setDragging] = useState(false);
 
-  const existing = useApi('/admin/bank/matches', [doneMsg]);
+  const existing = useApi('/admin/bank/matches');
 
   const tickable = useMemo(
     () => (preview?.rows || []).filter((r) => r.matched),
@@ -86,6 +86,7 @@ export default function BankRecon() {
       setDoneMsg(msg);
       setPreview(null);
       if (fileRef.current) fileRef.current.value = '';
+      existing.reload();
       push(msg, 'success');
     } catch (e) {
       setError(e.message || t('Could not record the matches.'));
@@ -124,7 +125,7 @@ export default function BankRecon() {
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept=".csv,.xlsx"
               className="hidden"
               onChange={(e) => onUpload(e.target.files?.[0])}
             />

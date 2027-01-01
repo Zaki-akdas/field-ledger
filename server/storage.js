@@ -104,14 +104,19 @@ export async function saveFile({ data, contentType, ext }) {
  * The offline queue carries photos as compressed data URLs; when the entry
  * finally syncs we materialise it into storage. Returns the name or null.
  */
+const MAX_DATA_URL_BYTES = 12 * 1024 * 1024;
+
 export async function saveDataUrl(dataUrl) {
   if (typeof dataUrl !== 'string') return null;
   const m = dataUrl.match(/^data:([^;,]+);base64,(.+)$/);
   if (!m) return null;
   const [, mime, b64] = m;
-  const ext = EXT_BY_MIME[mime.toLowerCase()];
+  const normMime = mime.toLowerCase();
+  const ext = EXT_BY_MIME[normMime];
   if (!ext) return null; // refuse anything we can't label (e.g. .bin)
-  return saveFile({ data: Buffer.from(b64, 'base64'), contentType: mime, ext });
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length === 0 || buf.length > MAX_DATA_URL_BYTES) return null;
+  return saveFile({ data: buf, contentType: normMime, ext });
 }
 
 /** Remove a stored file (used by tests and any future delete flow). */
@@ -270,7 +275,9 @@ export async function readBackupFile(name) {
  */
 export async function readFile(name) {
   const base = path.basename(String(name || ''));
-  if (!base) return null;
+  if (!base || base === '.' || base === '..') return null;
+  const ext = path.extname(base).toLowerCase();
+  const safeContentType = MIME_BY_EXT[ext] || 'application/octet-stream';
   if (client) {
     const { data, error } = await client.storage.from(BUCKET).download(base);
     if (error || !data) {
@@ -278,12 +285,13 @@ export async function readFile(name) {
       return null;
     }
     const buf = Buffer.from(await data.arrayBuffer());
-    return { data: buf, contentType: data.type || MIME_BY_EXT[path.extname(base).toLowerCase()] || 'application/octet-stream' };
+    // Derive Content-Type strictly from the allowlisted extension — never trust stored metadata.
+    return { data: buf, contentType: safeContentType };
   }
   const file = path.join(UPLOAD_DIR, base);
-  if (!fs.existsSync(file)) return null;
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return null;
   return {
     data: fs.readFileSync(file),
-    contentType: MIME_BY_EXT[path.extname(base).toLowerCase()] || 'application/octet-stream',
+    contentType: safeContentType,
   };
 }

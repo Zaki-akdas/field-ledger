@@ -2,7 +2,7 @@ import { cx, money } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 
 export const NOTES = [500, 200, 100, 50, 20, 10];
-export const COINS = [20, 10, 5, 2, 1];
+export const COINS = [5, 2, 1];
 
 /** Greedy fill — how a bundle is actually made up. */
 export function decompose(amount, denominations = [...NOTES, ...COINS]) {
@@ -84,7 +84,7 @@ export default function DenomGrid({ counts, onChange, className = '' }) {
           <Tile key={`n${d}`} denom={d} tone="note" count={counts[d] || 0} onChange={(n) => onChange({ ...counts, [d]: n })} />
         ))}
       </div>
-      <p className="mb-1.5 mt-3 text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Coins')}</p>
+      <p className="mb-1.5 mt-3 text-[11.5px] font-medium uppercase tracking-wider text-ink-faint">{t('Coins')} <span className="normal-case font-normal">(₹10 & ₹20 count with notes above)</span></p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {COINS.map((d) => (
           <Tile key={`c${d}`} denom={d} tone="coin" count={counts[d] || 0} onChange={(n) => onChange({ ...counts, [d]: n })} />

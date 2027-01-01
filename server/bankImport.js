@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { q, q1, round2 } from './db.js';
+import { q, round2, tx } from './db.js';
 
 /* ------------------------------------------------------------ parsing --- */
 
@@ -34,14 +34,19 @@ function cellValue(cell) {
 }
 
 function toNumber(v) {
-  const n = Number(String(v ?? '').toString().replace(/[^0-9.-]/g, ''));
+  if (v == null || v === '') return null;
+  const cleaned = String(v)
+    .replace(/\b(?:rs\.?|inr)\b/gi, '')
+    .replace(/₹|\/-|,|\s/g, '');
+  if (!cleaned) return null;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
 
 function cellDate(v) {
   if (v instanceof Date) {
     const p = (n) => String(n).padStart(2, '0');
-    return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+    return `${v.getUTCFullYear()}-${p(v.getUTCMonth() + 1)}-${p(v.getUTCDate())}`;
   }
   if (typeof v === 'number') {
     const d = new Date(Math.round((v - 25569) * 86400 * 1000));
@@ -130,7 +135,9 @@ export async function parseStatement(filePath) {
     const explicitRef = String(get('ref') ?? '').trim();
     const credit = toNumber(get('credit'));
     const debit = toNumber(get('debit'));
-    const amount = credit != null ? credit : (debit != null ? -debit : toNumber(get('amount')));
+    const amount = credit != null && credit > 0
+      ? credit
+      : (debit != null && debit > 0 ? -debit : toNumber(get('amount')));
 
     if (!narration && amount == null) return;
     // Only money-in rows matter for reconciliation; debits are expenses.
@@ -164,26 +171,31 @@ export async function parseStatement(filePath) {
  *              as `likely` but never auto-confirmed; the office decides.
  */
 export async function matchStatement(rows) {
-  const collections = await q(`
+  const alreadyMatched = await matchedCollectionIds();
+  const collections = (await q(`
     SELECT c.id, c.amount::float8 AS amount, c.ref_no, c.collection_date, c.mode,
            b.invoice_no, s.name AS shop_name, u.name AS salesman_name
     FROM collections c
     JOIN bills b ON b.id = c.bill_id
     JOIN shops s ON s.id = b.shop_id
     JOIN users u ON u.id = c.salesman_id
-    WHERE c.mode IN ('online', 'cheque') AND c.ref_no IS NOT NULL AND c.ref_no <> ''
-  `);
+    WHERE c.mode IN ('online', 'cheque')
+  `)).filter((c) => !alreadyMatched.has(c.id));
   const taken = new Set();
   const out = [];
   for (const r of rows) {
     let match = { tier: null, collection: null };
     if (r.ref) {
-      let hit = collections.find((c) => !taken.has(c.id) && c.ref_no.toUpperCase() === r.ref);
+      let hit = collections.find((c) => !taken.has(c.id) && c.ref_no && c.ref_no.toUpperCase() === r.ref);
       if (hit) match = { tier: 'exact', collection: hit };
       if (!match.tier) {
-        hit = collections.find((c) => !taken.has(c.id)
-          && (r.narration.toUpperCase().includes(c.ref_no.toUpperCase())
-              || c.ref_no.toUpperCase().includes(r.ref)));
+        const narrUpper = r.narration.toUpperCase();
+        hit = collections.find((c) => {
+          if (taken.has(c.id) || !c.ref_no) return false;
+          const refUpper = c.ref_no.toUpperCase();
+          return (refUpper.length >= 6 && narrUpper.includes(refUpper))
+            || (r.ref.length >= 6 && refUpper.includes(r.ref));
+        });
         if (hit) match = { tier: 'contains', collection: hit };
       }
     }
@@ -215,22 +227,26 @@ export async function matchStatement(rows) {
 
 /** Persist confirmed matches: one row per collection, idempotent per statement. */
 export async function recordMatches(matches, { fileName, user }) {
-  const confirmed = matches.filter((m) => m.confirmed && m.collection);
+  const ALLOWED_TIERS = new Set(['exact', 'contains', 'likely']);
+  const confirmed = matches.filter((m) => m.confirmed && m.collection && Number.isInteger(Number(m.collection.id)));
   let recorded = 0;
   const already = [];
-  for (const m of confirmed) {
-    const dup = await q1(
-      'SELECT id FROM bank_matches WHERE collection_id = $1 AND statement_file = $2',
-      [m.collection.id, fileName],
-    );
-    if (dup) { already.push(m.collection.id); continue; }
-    await q(
-      `INSERT INTO bank_matches (collection_id, statement_file, stmt_amount, stmt_date, stmt_ref, matched_tier, matched_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [m.collection.id, fileName, m.amount, m.date, m.ref, m.tier, user.id],
-    );
-    recorded += 1;
-  }
+  await tx(async (client) => {
+    for (const m of confirmed) {
+      const colId = Number(m.collection.id);
+      const tier = ALLOWED_TIERS.has(m.tier) ? m.tier : 'likely';
+      const amt = Number(m.amount);
+      if (!Number.isFinite(amt) || amt <= 0) continue;
+      const ins = await client.query(
+        `INSERT INTO bank_matches (collection_id, statement_file, stmt_amount, stmt_date, stmt_ref, matched_tier, matched_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (collection_id, statement_file) DO NOTHING RETURNING id`,
+        [colId, String(fileName || 'statement').slice(0, 200), amt, m.date || null, m.ref || null, tier, user.id],
+      );
+      if (ins.rows[0]) recorded += 1;
+      else already.push(colId);
+    }
+  }, user);
   return { recorded, already, total_confirmed: confirmed.length };
 }
 

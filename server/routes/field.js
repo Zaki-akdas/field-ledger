@@ -125,8 +125,19 @@ router.post('/attachments/sign', handle(async (req, res) => {
     : req.body?.name ? [req.body.name] : [];
   const names = [...new Set(asked.map((n) => String(n)).filter(Boolean))].slice(0, 50);
   if (names.length === 0) return res.status(400).json({ error: 'Send attachment name(s) to sign.' });
+  let allowed = names;
+  if (req.user.role !== 'admin') {
+    const owned = await q(
+      `SELECT attachment FROM bills WHERE salesman_id = $1 AND attachment = ANY($2::text[])
+       UNION
+       SELECT attachment FROM collections WHERE salesman_id = $1 AND attachment = ANY($2::text[])`,
+      [req.user.id, names],
+    );
+    const ownedSet = new Set(owned.map((r) => r.attachment));
+    allowed = names.filter((n) => ownedSet.has(n));
+  }
   const urls = {};
-  for (const n of names) {
+  for (const n of allowed) {
     const u = signedUploadUrl(n);
     if (u) urls[n] = u;
   }

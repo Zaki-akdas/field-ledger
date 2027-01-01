@@ -59,8 +59,6 @@ export default function FieldLayout() {
     }
   });
 
-  useEffect(() => { reload(); }, [location.key, reload]);
-
   // A salesman pockets the phone at every shop; refresh when it comes back up.
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') reload(); };

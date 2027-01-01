@@ -316,7 +316,7 @@ export default function CreditNotes() {
         footer={(
           <>
             <Btn variant="secondary" block onClick={() => setAddOpen(false)} disabled={addBusy}>{t('Cancel')}</Btn>
-            <Btn variant="primary" block onClick={submitAdd} disabled={addBusy || !addForm.cn_no.trim() || !addForm.shop_name.trim() || !Number(addForm.amount)}>
+            <Btn variant="primary" block onClick={submitAdd} disabled={addBusy || !addForm.cn_no.trim() || !addForm.shop_name.trim() || !addForm.salesman_id || !(Number(addForm.amount) > 0)}>
               {addBusy ? <Spinner /> : null}
               {t('Save CN')}
             </Btn>
@@ -420,7 +420,7 @@ export default function CreditNotes() {
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             onChange={handleImport}
             disabled={importBusy}
             className="block w-full rounded-lg border border-dashed border-line-strong bg-paper px-3 py-4 text-[13px] text-ink-soft file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-[12.5px] file:font-medium file:text-paper"

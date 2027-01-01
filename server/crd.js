@@ -238,17 +238,34 @@ export async function recordCrdPayment({ billId, payload = {}, user }) {
   }
 
   await tx(async (client) => {
-    await client.query(
-      `INSERT INTO collections (bill_id, salesman_id, mode, amount, ref_no, bank, cheque_date, note, collection_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [bill.id, bill.salesman_id, mode, amount, refNo, bank, chequeDate, note, payDate],
+    // Lock bill row to prevent concurrent over-payment or pay+cancel race.
+    const locked = await q1(
+      `SELECT b.amount, b.cancelled_at, b.invoice_no, b.is_crd,
+              COALESCE((SELECT SUM(amount::numeric) FROM short_items si WHERE si.bill_id = b.id), 0)::float8 AS short_amount,
+              COALESCE((SELECT SUM(amount::numeric) FROM collections co WHERE co.bill_id = b.id), 0)::float8 AS collected_amount
+       FROM bills b WHERE b.id = $1 FOR UPDATE`,
+      [bill.id],
+      client,
     );
-    // If not already tagged CRD, tag it cleanly so it remains in the CRD report history.
-    const row = await q1('SELECT is_crd FROM bills WHERE id = $1', [bill.id], client);
-    if (!row?.is_crd) {
+    if (!locked) throw new HttpError(404, 'Bill not found.');
+    if (locked.cancelled_at) throw new HttpError(409, 'Cancelled bills cannot accept payment.');
+    const liveExpected = round2(Math.max(0, Number(locked.amount) - Number(locked.short_amount)));
+    const liveOutstanding = round2(Math.max(0, liveExpected - Number(locked.collected_amount)));
+    if (amount > liveOutstanding + 1) {
+      throw new HttpError(422, `Payment of ₹${amount.toLocaleString('en-IN')} exceeds the ₹${liveOutstanding.toLocaleString('en-IN')} balance due on ${locked.invoice_no}.`);
+    }
+    const rawCid = payload.client_id ? String(payload.client_id).trim() : null;
+    const cid = rawCid && /^[a-zA-Z0-9._-]{1,128}$/.test(rawCid) ? rawCid : null;
+    const ins = await client.query(
+      `INSERT INTO collections (bill_id, salesman_id, mode, amount, ref_no, bank, cheque_date, note, collection_date, client_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (client_id) DO NOTHING RETURNING id`,
+      [bill.id, bill.salesman_id, mode, amount, refNo, bank, chequeDate, note, payDate, cid],
+    );
+    if (ins.rows[0] && !locked.is_crd) {
       await client.query(
         'UPDATE bills SET is_crd = 1, crd_amount = $2, crd_marked_at = $3 WHERE id = $1',
-        [bill.id, bill.expected_amount, new Date().toISOString()],
+        [bill.id, liveExpected, new Date().toISOString()],
       );
     }
   }, user);
@@ -272,8 +289,12 @@ export async function createOldCrdBill({ payload = {}, user }) {
   const billDate = normTableDate(payload.bill_date || payload.date) || todayISO();
   const dueDate = normTableDate(payload.due_date) || null;
   const note = String(payload.note || '').trim().slice(0, 300) || null;
-  const salesmanId = user.role === 'admin' && payload.salesman_id ? Number(payload.salesman_id) : user.id;
+  const salesmanId = user.role === 'admin' ? Number(payload.salesman_id) : user.id;
   if (!Number.isInteger(salesmanId) || salesmanId <= 0) throw new HttpError(400, 'Select a salesman.');
+  if (user.role === 'admin') {
+    const rep = await q1("SELECT id FROM users WHERE id = $1 AND role = 'salesman' AND active = 1", [salesmanId]);
+    if (!rep) throw new HttpError(400, 'Select a valid active salesman.');
+  }
 
   const existing = await q1('SELECT id, invoice_no FROM bills WHERE lower(invoice_no) = lower($1)', [invoiceNo]);
   if (existing) throw new HttpError(409, `Bill number ${invoiceNo} already exists.`);

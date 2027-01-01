@@ -269,14 +269,17 @@ function refineColumnBoundaries(columns, lines, startLine) {
   }
   const dsmIdx = columns.findIndex((c) => c.key === 'dsm');
   if (partyIdx >= 0 && dsmIdx === partyIdx + 1) {
-    let minDsmLeft = Infinity;
+    const xs = [];
     for (let i = startLine; i < lines.length; i++) {
       for (const it of lines[i].items) {
-        if (it.str.includes('(') && it.x > columns[partyIdx].left + 20 && it.x < columns[dsmIdx].right) {
-          minDsmLeft = Math.min(minDsmLeft, it.x);
+        const s = it.str.trim();
+        // Anchor on DSM-column markers right of Party center (avoids party names like "Baba Kirana (Khajuri)").
+        if (s.includes('(') && s.endsWith(')') && it.x > columns[partyIdx].cx && it.x < columns[dsmIdx].right) {
+          xs.push(it.x);
         }
       }
     }
+    const minDsmLeft = xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] : Infinity;
     if (Number.isFinite(minDsmLeft) && minDsmLeft > columns[partyIdx].left + 20) {
       const boundary = minDsmLeft - 2;
       columns[partyIdx].right = boundary;

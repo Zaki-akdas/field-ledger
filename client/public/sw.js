@@ -66,6 +66,11 @@ self.addEventListener('message', (event) => {
     // the flush also happens later if the app closes before signal returns.
     event.waitUntil(registerOutboxSync());
   }
+  if (event.data?.type === 'clear-api-cache') {
+    event.waitUntil(
+      caches.keys().then((names) => Promise.all(names.filter((n) => n.startsWith('fl-api-')).map((n) => caches.delete(n)))),
+    );
+  }
 });
 
 /* ------------------------------------------------------ background sync --- */
@@ -154,18 +159,21 @@ async function flushOutbox() {
     throw new Error('sync unreachable');
   }
 
-  // Persist the outcome for the app's next open, then prune the mirror so a
-  // later flush cannot replay entries the server already accepted.
-  const okIds = results.filter((r) => r.ok).map((r) => r.id);
-  const failed = results.filter((r) => !r.ok);
-  const remaining = queue.filter((o) => !okIds.includes(o.id)).map((o) => {
-    const f = failed.find((x) => x.id === o.id);
+  // Persist the outcome for the app's next open, then prune only the IDs we
+  // actually sent from the CURRENT mirror snapshot so concurrent enqueues
+  // added during the fetch are never clobbered.
+  if (!Array.isArray(results)) return;
+  const okIds = new Set(results.filter((r) => r.ok).map((r) => r.id));
+  const failedMap = new Map(results.filter((r) => !r.ok).map((r) => [r.id, r]));
+  const latestQueue = (await mirrorGet('outbox')) || [];
+  const remaining = latestQueue.filter((o) => !okIds.has(o.id)).map((o) => {
+    const f = failedMap.get(o.id);
     return f ? { ...o, error: f.error, attempts: (o.attempts || 0) + 1 } : o;
   });
   await mirrorPut('outbox', remaining);
   await mirrorPut('results', { results, at: Date.now() });
 
-  await notifyOutcome(okIds.length, failed);
+  await notifyOutcome(okIds.size, [...failedMap.values()]);
 }
 
 async function notifyOutcome(synced, failed) {
@@ -242,7 +250,8 @@ async function cacheFirst(req, cacheName) {
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) cache.put(req, res.clone());
+  const ct = res.headers.get('content-type') || '';
+  if (res.ok && !ct.includes('text/html')) cache.put(req, res.clone());
   return res;
 }
 

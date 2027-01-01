@@ -65,6 +65,14 @@ const loginAttemptLimiter = rateLimit({
   message: { error: 'Too many sign-in attempts. Please try again in 15 minutes.' },
 });
 
+const registerAttemptLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many sign-up attempts from this network. Please try again later.' },
+});
+
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 200,
@@ -131,16 +139,16 @@ app.use('/api', (req, res, next) => {
 app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 // Deeper status for uptime checkers (DB latency, storage, backup age) —
 // public like /health, self-cached 30 s so pollers add no real load.
-app.use('/api/status', statusRouter);
-app.use('/api/realtime', realtimeRouter);
+app.use('/api/status', apiLimiter, statusRouter);
+app.use('/api/realtime', apiLimiter, realtimeRouter);
 // Crash-report ingest — pre-auth, own rate limit, never throws to the client.
 app.use('/api/errors', apiLimiter, errorsRouter);
 // Only the pre-auth login route is throttled — failure budgets are enforced
 // inside the handler (see loginThrottle.js), this middleware is just the
 // per-IP attempt ceiling for runaway scripts.
 app.use('/api/auth/login', loginAttemptLimiter);
-app.use('/api/auth/register', loginAttemptLimiter);
-app.use('/api/auth', authRouter);
+app.use('/api/auth/register', registerAttemptLimiter);
+app.use('/api/auth', apiLimiter, authRouter);
 app.use('/api/admin', apiLimiter, adminRouter);
 app.use('/api/sync', apiLimiter, syncRouter);
 app.use('/api/export', apiLimiter, exportRouter);
@@ -158,6 +166,8 @@ app.get('/uploads/:file', async (req, res) => {
     const file = await readFile(name);
     if (!file) return res.status(404).type('text/plain').send('Attachment not found.');
     res.set('Content-Type', file.contentType);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
     res.set('Cache-Control', 'private, no-store');
     res.end(file.data);
   } catch (err) {
@@ -178,19 +188,20 @@ if (fs.existsSync(dist)) {
 app.use('/api', (req, res) => res.status(404).json({ error: `No endpoint for ${req.method} ${req.originalUrl}.` }));
 
 // ── Global error handler ───────────────────────────────────────────────
-// eslint-disable-next-line no-unused-vars
-app.use((err, _req, res, _next) => {
+app.use((err, _req, res, next) => {
   // The request-scope transaction (see above) must roll back, not commit,
   // when the handler failed. finalizeRequest() picks this up on 'finish'.
   const reqCtx = requestStore.getStore();
   if (reqCtx) reqCtx.rollback = true;
+  if (res.headersSent) return next(err);
   if (err?.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: 'That file is larger than 12 MB. Compress it and upload again.' });
   }
   if (err?.message && /Unsupported file type/.test(err.message)) {
     return res.status(415).json({ error: err.message });
   }
-  if (err.status && err.status < 500) console.warn('[rejected]', err.message);
+  const status = err.status || 500;
+  if (status < 500) console.warn('[rejected]', err.message);
   else {
     console.error('[error]', err);
     // Capture 500s in the sink too — a server fault a user just hit should
@@ -201,10 +212,13 @@ app.use((err, _req, res, _next) => {
       user_agent: _req.get?.('user-agent'),
       user_id: _req.user?.id,
       user_code: _req.user?.code,
-      context: { method: _req.method, status: err.status || 500 },
+      context: { method: _req.method, status },
     }));
   }
-  res.status(err.status || 500).json({ error: err.message || 'Something went wrong on the server.' });
+  const safeMsg = status >= 500 && isProduction
+    ? 'Something went wrong on the server.'
+    : (err.message || 'Something went wrong on the server.');
+  res.status(status).json({ error: safeMsg });
 });
 
 export default app;

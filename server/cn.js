@@ -308,8 +308,12 @@ export async function createCreditNote({ payload = {}, user }) {
   const amount = parseNum(payload.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(400, 'Enter a CN amount greater than zero.');
 
-  const salesmanId = user.role === 'admin' && payload.salesman_id ? Number(payload.salesman_id) : user.id;
+  const salesmanId = user.role === 'admin' ? Number(payload.salesman_id) : user.id;
   if (!Number.isInteger(salesmanId) || salesmanId <= 0) throw new HttpError(400, 'Select a salesman.');
+  if (user.role === 'admin') {
+    const rep = await q1("SELECT id FROM users WHERE id = $1 AND role = 'salesman' AND active = 1", [salesmanId]);
+    if (!rep) throw new HttpError(400, 'Select a valid active salesman.');
+  }
 
   const status = payload.status === 'paid' ? 'paid' : 'unpaid';
   const paidMode = status === 'paid' && VALID_PAY_MODES.includes(payload.paid_mode) ? payload.paid_mode : (status === 'paid' ? 'cash' : null);

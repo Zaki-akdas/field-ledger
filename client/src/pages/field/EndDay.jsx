@@ -198,7 +198,11 @@ export default function EndDay() {
       {ended ? (
         <Card className="border-settled/30 bg-settled-tint p-5 text-center">
           <p className="text-[13px] font-semibold uppercase tracking-wider text-settled-deep">{t('Market closed · Day ended')}</p>
-          <p className="num mt-1 text-[15px] text-ink-soft">{String(sessionData.session.ended_at).slice(11, 16)}</p>
+          <p className="num mt-1 text-[15px] text-ink-soft">
+            {sessionData.session.ended_at
+              ? new Date(/(?:Z|[+-]\d\d:?\d\d)$/.test(String(sessionData.session.ended_at)) ? sessionData.session.ended_at : `${String(sessionData.session.ended_at).replace(' ', 'T')}Z`).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+              : '—'}
+          </p>
           {sessionData.session.closing_note && (
             <p className="mt-3 text-[14px] text-ink">{sessionData.session.closing_note}</p>
           )}

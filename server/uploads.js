@@ -3,11 +3,24 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 
-const ACCEPTED = '\\.(xlsx|xls|csv|pdf|jpe?g|png|webp|heic)$';
+const ACCEPTED_EXT = new Set(['.xlsx', '.xls', '.csv', '.pdf', '.jpg', '.jpeg', '.png', '.webp', '.heic']);
+const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.pdf']);
+const PHOTO_MIME = new Set([
+  'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf',
+]);
 
 function fileFilter(_req, file, cb) {
-  const ok = new RegExp(ACCEPTED, 'i').test(file.originalname || '');
-  if (!ok) return cb(new Error('Unsupported file type. Use Excel, PDF, or a photo.'));
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (!ACCEPTED_EXT.has(ext)) return cb(new Error('Unsupported file type. Use Excel, PDF, or a photo.'));
+  cb(null, true);
+}
+
+function photoFilter(_req, file, cb) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (!PHOTO_EXT.has(ext) || (mime && !PHOTO_MIME.has(mime))) {
+    return cb(new Error('Unsupported file type. Upload a photo (JPG, PNG, WebP, HEIC) or PDF.'));
+  }
   cb(null, true);
 }
 
@@ -31,4 +44,4 @@ const diskStorage = multer.diskStorage({
 export const upload = multer({ storage: diskStorage, fileFilter, limits: { fileSize: 12 * 1024 * 1024 } });
 
 /** Photo uploads stay in memory and are written to attachment storage. */
-export const photoUpload = multer({ storage: multer.memoryStorage(), fileFilter, limits: { fileSize: 12 * 1024 * 1024 } });
+export const photoUpload = multer({ storage: multer.memoryStorage(), fileFilter: photoFilter, limits: { fileSize: 12 * 1024 * 1024 } });

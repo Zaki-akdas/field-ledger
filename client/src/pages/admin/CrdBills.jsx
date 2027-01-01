@@ -308,7 +308,7 @@ export default function CrdBills() {
         footer={(
           <>
             <Btn variant="secondary" block onClick={() => setPaying(null)} disabled={payBusy}>{t('Cancel')}</Btn>
-            <Btn variant="settled" block onClick={submitPay} disabled={payBusy || !Number(payForm.amount)}>
+            <Btn variant="settled" block onClick={submitPay} disabled={payBusy || !(Number(payForm.amount) > 0)}>
               {payBusy ? <Spinner /> : null}
               {t('Save payment · ₹{amount}', { amount: money(Number(payForm.amount) || 0) })}
             </Btn>
@@ -368,7 +368,7 @@ export default function CrdBills() {
         footer={(
           <>
             <Btn variant="secondary" block onClick={() => setOldOpen(false)} disabled={oldBusy}>{t('Cancel')}</Btn>
-            <Btn variant="primary" block onClick={submitOld} disabled={oldBusy || !oldForm.invoice_no.trim() || !oldForm.shop_name.trim() || !Number(oldForm.amount)}>
+            <Btn variant="primary" block onClick={submitOld} disabled={oldBusy || !oldForm.invoice_no.trim() || !oldForm.shop_name.trim() || !oldForm.salesman_id || !(Number(oldForm.amount) > 0)}>
               {oldBusy ? <Spinner /> : null}
               {t('Save old CRD')}
             </Btn>
@@ -422,7 +422,7 @@ export default function CrdBills() {
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             onChange={handleImport}
             disabled={importBusy}
             className="block w-full rounded-lg border border-dashed border-line-strong bg-paper px-3 py-4 text-[13px] text-ink-soft file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-[12.5px] file:font-medium file:text-paper"

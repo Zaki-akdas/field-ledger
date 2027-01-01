@@ -89,11 +89,13 @@ export default function Salesmen() {
     try {
       await api.del(`/admin/salesmen/${deleting.id}`, { body: { reason } });
       push(t('Deleted {name}.', { name: deleting.name }), 'success');
+      setSelected((prev) => { const n = new Set(prev); n.delete(deleting.id); return n; });
       setDeleting(null);
       reload();
       if (people.reload) people.reload();
     } catch (err) {
       push(err.message, 'error');
+      throw err;
     } finally {
       setBusy(false);
     }

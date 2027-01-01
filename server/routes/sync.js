@@ -12,10 +12,15 @@ const ALL_SYNC_TYPES = { ...SYNC_TYPES, 'bill-crd': markBillCrd };
 export const router = Router();
 router.use(requireAuth);
 
+const MAX_SYNC_OPS = 50;
+
 router.post('/', async (req, res, next) => {
   try {
     const ops = Array.isArray(req.body?.ops) ? req.body.ops : [];
     if (ops.length === 0) return res.json({ results: [] });
+    if (ops.length > MAX_SYNC_OPS) {
+      return res.status(413).json({ error: `Too many offline entries in one sync batch (max ${MAX_SYNC_OPS}).` });
+    }
 
     const results = [];
     for (const op of ops) {

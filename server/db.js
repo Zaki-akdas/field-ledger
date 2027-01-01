@@ -336,7 +336,7 @@ export async function reconcile({ from, to, salesmanId } = {}) {
       COALESCE((SELECT SUM(c.amount::numeric) FROM cancellations c JOIN bills b2 ON b2.id = c.bill_id
                 ${billWhere.length ? 'WHERE ' + billWhere.map(w => w.replace(/\bb\./g, 'b2.')).join(' AND ') : ''}), 0)::float8 AS cancelled_amount,
       COALESCE((SELECT SUM(s.amount::numeric) FROM short_items s JOIN bills b3 ON b3.id = s.bill_id
-                ${billWhere.length ? 'WHERE ' + billWhere.map(w => w.replace(/\bb\./g, 'b3.')).join(' AND ') : ''}), 0)::float8 AS short_amount,
+                WHERE b3.cancelled_at IS NULL${billWhere.length ? ' AND ' + billWhere.map(w => w.replace(/\bb\./g, 'b3.')).join(' AND ') : ''}), 0)::float8 AS short_amount,
       COALESCE((SELECT COUNT(*)::int FROM cancellations c JOIN bills b4 ON b4.id = c.bill_id
                 ${billWhere.length ? 'WHERE ' + billWhere.map(w => w.replace(/\bb\./g, 'b4.')).join(' AND ') : ''}), 0) AS cancelled_count
     FROM bills b ${bw}`, params);
@@ -396,7 +396,7 @@ async function reconcileGrouped({ from, to, salesmanId, groupBy }) {
     UNION ALL
     SELECT 'short' AS kind, b3.${col} AS k, COALESCE(SUM(s.amount::numeric), 0)::float8 AS amt, 0 AS cnt
     FROM short_items s JOIN bills b3 ON b3.id = s.bill_id
-    ${whereFor('b3')}
+    WHERE b3.cancelled_at IS NULL${billWhere.length ? ' AND ' + billWhere.map((w) => w.replace(/\bb\./g, 'b3.')).join(' AND ') : ''}
     GROUP BY b3.${col}`, params);
 
   const modeRows = await q(`

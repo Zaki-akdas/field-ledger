@@ -8,13 +8,15 @@
  * grows. Writers must never let an audit failure abort the business
  * action it describes: recordAudit is fire-and-forget by design.
  */
-import { q, q1 } from './db.js';
+import { pool, q, q1 } from './db.js';
 
 /** Write one audit row. Best-effort: failures are logged, never thrown,
- * so a broken audit sink can't block the action it records. */
+ * so a broken audit sink can't block the action it records. Uses pool.query
+ * directly (outside the caller's request transaction) so a failed insert
+ * can never leave the caller's transaction in 25P02 aborted state. */
 export async function recordAudit({ action, entity, entityId = null, label = null, details = null, actor }) {
   try {
-    await q(
+    await pool.query(
       `INSERT INTO audit_log (action, entity, entity_id, label, details, actor_id, actor_name)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
@@ -44,7 +46,10 @@ export async function listAudit({ action, entity, actorId, from, to, limit = 200
   };
   if (action) add('a.action = ?', action);
   if (entity) add('a.entity = ?', entity);
-  if (actorId) add('a.actor_id = ?', actorId);
+  if (actorId) {
+    const aid = Number(actorId);
+    if (Number.isInteger(aid) && aid > 0) add('a.actor_id = ?', aid);
+  }
   if (from) add('a.created_at >= ?', from);
   if (to) add('a.created_at <= ?', `${to}~`); // 'YYYY-MM-DD~' sorts after 'YYYY-MM-DDT…' timestamps
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';

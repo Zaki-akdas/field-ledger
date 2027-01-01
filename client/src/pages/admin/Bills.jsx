@@ -105,10 +105,12 @@ export default function Bills() {
     try {
       await api.del(`/admin/bills/${deleting.id}`, { body: { reason } });
       push(t('Deleted {invoice}.', { invoice: deleting.invoice_no }), 'success');
+      setSelected((prev) => { const n = new Set(prev); n.delete(deleting.id); return n; });
       setDeleting(null);
       reload();
     } catch (err) {
       push(err.message, 'error');
+      throw err;
     } finally {
       setBusy(false);
     }

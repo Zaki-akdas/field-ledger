@@ -44,12 +44,15 @@ export function reportError(err, { kind = 'error', componentStack = null, contex
       context: { ...context, fp: fingerprint(), ts: Date.now() },
     };
 
-    // KeepAlive-free plain fetch: no credentials needed (server identifies the
-    // user from the Bearer token when present), no retry — the sink is
-    // best-effort by design.
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+      const token = localStorage.getItem('field-ledger:token');
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch { /* ignore storage errors */ }
+
     fetch('/api/errors', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     }).catch(() => {});
   } catch {

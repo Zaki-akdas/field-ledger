@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApi, useTitle, fileToCompressedDataUrl, newId } from '../../lib/hooks.js';
 import { useSync, useToast } from '../../lib/context.jsx';
-import { api } from '../../lib/api.js';
+import { api, ApiError } from '../../lib/api.js';
 import { money, shiftISO, todayISO } from '../../lib/format.js';
 import { originOf } from '../../lib/fieldBack.js';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -31,10 +31,14 @@ const BANKS = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'B
 async function attach(file, online) {
   if (!file) return {};
   if (online) {
-    const fd = new FormData();
-    fd.append('file', file);
-    const r = await api.upload('/attachments', fd);
-    return { attachment: r.path };
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await api.upload('/attachments', fd);
+      return { attachment: r.path };
+    } catch (err) {
+      if (!(err instanceof ApiError && err.offline)) throw err;
+    }
   }
   return { attachment_data: await fileToCompressedDataUrl(file) };
 }
@@ -66,6 +70,9 @@ export default function Collect() {
   const [ratio, setRatio] = useState(null);        // cash % of the split — null = untouched
   const [usual, setUsual] = useState(null);        // this shop's learned payment pattern
   const [usualDone, setUsualDone] = useState(false); // auto-applied at most once per visit
+  const collClientIdRef = useRef(newId());
+  const crdClientIdRef = useRef(newId());
+  const collSavedRef = useRef(false);
 
   const bill = data?.bill;
   const outstanding = bill ? Math.max(0, bill.expected_amount - bill.collected_amount) : 0;
@@ -100,11 +107,12 @@ export default function Collect() {
     setRatio(pct);
     setModes((m) => {
       const next = new Set(m);
-      next.add('cash');
+      if (cashAmt > 0) next.add('cash');
+      else next.delete('cash');
       next.add('online');
       return MODES.map((x) => x.key).filter((k) => next.has(k));
     });
-    setCounts(decompose(cashAmt));
+    if (cashAmt > 0) setCounts(decompose(cashAmt));
     setOnlineEntry((o) => ({ ...o, amount: String(onlineAmt) }));
     setUsualDone(true);
     push(t('Usual here: {cashPct}% cash · {onlinePct}% online — filled it in.', { cashPct: pct, onlinePct: 100 - pct }), 'success');
@@ -199,8 +207,12 @@ export default function Collect() {
     if (hasCash && changeAmt > 0 && changeAmt >= cashReceived) {
       return t('Change returned must be less than the cash received.');
     }
+    if (hasOnline && online_.amount !== '' && Number(online_.amount) < 0) return t('Online amount cannot be negative.');
+    if (hasCheque && cheque.amount !== '' && Number(cheque.amount) < 0) return t('Cheque amount cannot be negative.');
+    if (hasCredit && credit.amount !== '' && Number(credit.amount) < 0) return t('Credit note amount cannot be negative.');
+    if (hasCd && cd.amount !== '' && Number(cd.amount) < 0) return t('Cash discount amount cannot be negative.');
     if (total <= 0 && !hasCrd) return t('Enter an amount in at least one mode before saving.');
-    if (hasCrd && total <= 0 && outstanding <= 0) return t('This bill has no balance left to mark as CRD.');
+    if (hasCrd && crdBalance <= 0.5 && total <= 0) return t('This bill has no balance left to mark as CRD.');
     if (total > outstanding + 1) return t('You’ve entered ₹{entered} but only ₹{outstanding} is outstanding on this bill.', { entered: money(total), outstanding: money(outstanding) });
     if (modes.includes('cheque') && (Number(cheque.amount) || 0) > 0 && (!cheque.ref_no.trim() || !cheque.bank)) return t('Add the cheque number and the bank name.');
     if (modes.includes('credit_note') && (Number(credit.amount) || 0) > 0 && !credit.ref_no.trim()) return t('Add the credit note number.');
@@ -247,36 +259,42 @@ export default function Collect() {
       }
 
       let queuedAny = false;
-      if (entries.length > 0) {
-        const payload = { bill_id: Number(id), entries, client_id: newId() };
+      if (entries.length > 0 && !collSavedRef.current) {
+        const payload = { bill_id: Number(id), entries, client_id: collClientIdRef.current };
         const result = await save({
           type: 'collection',
           payload,
           label: `Collection · ${bill?.invoice_no} · ₹${money(total)}`,
         });
+        collSavedRef.current = true;
         if (result.queued) queuedAny = true;
       }
 
-      if (hasCrd) {
+      const shouldMarkCrd = hasCrd && crdBalance > 0.5;
+      if (shouldMarkCrd) {
         const crdResult = await save({
           type: 'bill-crd',
           payload: {
             bill_id: Number(id),
-            crd_amount: crdBalance > 0 ? crdBalance : outstanding,
+            crd_amount: crdBalance,
             due_date: crd.due_date || null,
             note: crd.note.trim() || null,
-            client_id: newId(),
+            client_id: crdClientIdRef.current,
           },
-          label: `CRD · ${bill?.invoice_no} · ₹${money(crdBalance > 0 ? crdBalance : outstanding)}`,
+          label: `CRD · ${bill?.invoice_no} · ₹${money(crdBalance)}`,
         });
         if (crdResult.queued) queuedAny = true;
       }
 
+      collClientIdRef.current = newId();
+      crdClientIdRef.current = newId();
+      collSavedRef.current = false;
+
       if (queuedAny) {
-        push(t(hasCrd && entries.length === 0 ? 'No signal — CRD bill saved on this phone.' : 'No signal — collection saved on this phone. It will sync on its own.'), 'success');
-      } else if (hasCrd && entries.length === 0) {
-        push(t('Marked CRD — ₹{amount} on credit for {invoice}.', { amount: money(crdBalance > 0 ? crdBalance : outstanding), invoice: bill?.invoice_no }), 'success');
-      } else if (hasCrd) {
+        push(t(shouldMarkCrd && entries.length === 0 ? 'No signal — CRD bill saved on this phone.' : 'No signal — collection saved on this phone. It will sync on its own.'), 'success');
+      } else if (shouldMarkCrd && entries.length === 0) {
+        push(t('Marked CRD — ₹{amount} on credit for {invoice}.', { amount: money(crdBalance), invoice: bill?.invoice_no }), 'success');
+      } else if (shouldMarkCrd) {
         push(t('Saved ₹{amount} + ₹{crd} marked CRD against {invoice}.', { amount: money(total), crd: money(crdBalance), invoice: bill?.invoice_no }), 'success');
       } else {
         push(t('Collection saved — ₹{amount} against {invoice}.', { amount: money(total), invoice: bill?.invoice_no }), 'success');

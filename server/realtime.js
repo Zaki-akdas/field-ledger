@@ -5,19 +5,38 @@
  */
 import { Router } from 'express';
 import pg from 'pg';
-import { userForToken } from './auth.js';
+import { userForToken, passwordChangeRequired } from './auth.js';
 import { pgConfig, resolvePgUrl } from './pgConfig.js';
 
 export const router = Router();
 
-/** Connected SSE clients. */
+/** Connected SSE clients: { res, userId, role }. */
 const clients = new Set();
 
-/** Broadcast an event to all connected SSE clients. */
+/** Broadcast a minimal, role/owner-filtered invalidation event. */
 function broadcast(event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) {
-    res.write(payload);
+  const op = data?.operation || 'unknown';
+  const rowNew = data?.new && typeof data.new === 'object' ? data.new : null;
+  const rowOld = data?.old && typeof data.old === 'object' ? data.old : null;
+  const ownerNew = rowNew?.salesman_id != null ? Number(rowNew.salesman_id) : null;
+  const ownerOld = rowOld?.salesman_id != null ? Number(rowOld.salesman_id) : null;
+  const id = rowNew?.id ?? rowOld?.id ?? null;
+  const minimal = {
+    table: data?.table || event,
+    operation: op,
+    id,
+    salesman_id: ownerNew ?? ownerOld,
+  };
+  const payload = `event: ${event}\ndata: ${JSON.stringify(minimal)}\n\n`;
+  for (const client of clients) {
+    if (client.role !== 'admin') {
+      if (ownerNew !== client.userId && ownerOld !== client.userId) continue;
+    }
+    try {
+      client.res.write(payload);
+    } catch {
+      clients.delete(client);
+    }
   }
 }
 
@@ -105,6 +124,9 @@ router.get('/', async (req, res, next) => {
       req.user = await userForToken(token);
     }
     if (!req.user) return res.status(401).json({ error: 'Sign in to connect to realtime.' });
+    if (passwordChangeRequired(req)) {
+      return res.status(403).json({ error: 'Change your password to continue.', code: 'password_change_required' });
+    }
 
   // Serverless hosts (Vercel) have no persistent LISTEN connection and kill
   // open streams at the function timeout. Tell the client cleanly so it
@@ -127,19 +149,28 @@ router.get('/', async (req, res, next) => {
   // Send initial heartbeat
   res.write(': connected\n\n');
 
-  clients.add(res);
+  const client = { res, userId: Number(req.user.id), role: req.user.role };
+  clients.add(client);
   console.log(`[realtime] Client connected (${clients.size} total)`);
 
   // Heartbeat every 30 seconds to keep connection alive
   const heartbeat = setInterval(() => {
-    res.write(': heartbeat\n\n');
+    try {
+      res.write(': heartbeat\n\n');
+    } catch {
+      clients.delete(client);
+      clearInterval(heartbeat);
+    }
   }, 30000);
 
-    req.on('close', () => {
-      clients.delete(res);
-      clearInterval(heartbeat);
-      console.log(`[realtime] Client disconnected (${clients.size} total)`);
-    });
+  const cleanup = () => {
+    if (!clients.has(client)) return;
+    clients.delete(client);
+    clearInterval(heartbeat);
+    console.log(`[realtime] Client disconnected (${clients.size} total)`);
+  };
+  res.on('close', cleanup);
+  req.on('close', cleanup);
   } catch (err) {
     next(err);
   }

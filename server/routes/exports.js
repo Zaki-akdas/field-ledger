@@ -20,21 +20,25 @@ router.get('/:report', async (req, res, next) => {
       return res.status(404).json({ error: `No export called "${report}".` });
     }
 
+    const iso = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
     const openRange = report === 'audit' || report === 'pending' || report === 'crd' || report === 'cn';
     const { from, to } = openRange
-      ? { from: req.query.from || undefined, to: req.query.to || undefined }
-      : range(req);
+      ? { from: iso(req.query.from), to: iso(req.query.to) }
+      : range({ query: { from: iso(req.query.from), to: iso(req.query.to) } });
     const action = report === 'audit' && req.query.action ? String(req.query.action) : undefined;
-    const salesmanId = req.user.role === 'admin'
-      ? (req.query.salesmanId ? Number(req.query.salesmanId) : undefined)
-      : req.user.id;
+    const rawSid = req.query.salesmanId ? Number(req.query.salesmanId) : undefined;
+    if (req.user.role === 'admin' && req.query.salesmanId && (!Number.isInteger(rawSid) || rawSid <= 0)) {
+      return res.status(400).json({ error: 'Invalid salesman filter.' });
+    }
+    const salesmanId = req.user.role === 'admin' ? rawSid : req.user.id;
 
     const format = String(req.query.format || 'xlsx');
     const out = format === 'pdf'
       ? await buildPdf({ report, from, to, salesmanId, action })
       : await buildWorkbook({ report, from, to, salesmanId, action });
 
-    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    const safeFile = String(out.filename || `field-ledger-${report}.${format === 'pdf' ? 'pdf' : 'xlsx'}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
     res.setHeader('Content-Type', format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(Buffer.from(out.buffer));
   } catch (err) { next(err); }

@@ -54,10 +54,12 @@ export default function Shops() {
     try {
       await api.del(`/admin/shops/${deleting.id}`, { body: { reason } });
       push(t('Deleted {name}.', { name: deleting.name }), 'success');
+      setSelected((prev) => { const n = new Set(prev); n.delete(deleting.id); return n; });
       setDeleting(null);
       reload();
     } catch (err) {
       push(err.message, 'error');
+      throw err;
     } finally {
       setBusy(false);
     }

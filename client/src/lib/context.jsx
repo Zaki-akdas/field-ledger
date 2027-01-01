@@ -82,6 +82,17 @@ export function AuthProvider({ children }) {
     try { await api.post('/auth/logout', {}); } catch { /* ignore */ }
     setToken(null);
     setUser(null);
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ type: 'clear-api-cache' });
+      if (typeof caches !== 'undefined') {
+        const names = await caches.keys();
+        await Promise.all(names.filter((n) => n.startsWith('fl-api-')).map((n) => caches.delete(n)));
+      }
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('billsView:')) sessionStorage.removeItem(k);
+      }
+    } catch { /* ignore cache cleanup errors */ }
   }, [setUser]);
 
   // Step-up authentication before a sensitive action (purge, factory reset):
@@ -154,6 +165,7 @@ const PATHS = {
   cancellation: '/cancellations',
   'short-items': '/short-items',
   'bill-pending': '/bills/pending',
+  'bill-crd': (p) => `/bills/${p.bill_id}/crd`,
 };
 
 export function SyncProvider({ children }) {
@@ -166,6 +178,9 @@ export function SyncProvider({ children }) {
   const flushingRef = useRef(false);
   const toast = useRef(null);
   const { push } = useContext(ToastContext) || {};
+  const { user } = useContext(AuthContext) || {};
+  const userIdRef = useRef(user?.id ?? null);
+  useEffect(() => { userIdRef.current = user?.id ?? null; }, [user?.id]);
 
   useEffect(() => { toast.current = push; }, [push]);
 
@@ -201,10 +216,12 @@ export function SyncProvider({ children }) {
   }, [push]);
 
   const flush = useCallback(async () => {
-    const pending = outbox.list();
+    const uid = userIdRef.current;
+    if (!uid || flushingRef.current) return { synced: 0, failed: 0 };
+    const pending = outbox.list().filter((o) => !o.user_id || o.user_id === uid);
     // Use a ref for the lock so two concurrent callers (e.g. going online +
     // queue change) can never both slip past the guard.
-    if (pending.length === 0 || flushingRef.current) return { synced: 0, failed: 0 };
+    if (pending.length === 0) return { synced: 0, failed: 0 };
     flushingRef.current = true;
     setFlushing(true);
     try {
@@ -274,15 +291,24 @@ export function SyncProvider({ children }) {
     return () => window.removeEventListener('field-ledger:sw-updated', onUpdated);
   }, []);
 
-  useEffect(() => { if (queue.length && online) flush(); }, [queue.length, online, flush]);
+  useEffect(() => { if (queue.length && online && user?.id) flush(); }, [queue.length, online, user?.id, flush]);
 
   const save = useCallback(async ({ type, payload, label }) => {
+    const target = PATHS[type];
+    if (!target) throw new Error(`Unknown entry type "${type}".`);
+    const path = typeof target === 'function' ? target(payload) : target;
     try {
-      const data = await api.post(PATHS[type], payload);
+      const data = await api.post(path, payload);
       return { data, queued: false };
     } catch (err) {
       if (err instanceof ApiError && err.offline) {
-        outbox.enqueue({ id: payload.client_id, type, payload: { ...payload, client_id: undefined }, label });
+        outbox.enqueue({
+          id: payload.client_id,
+          type,
+          user_id: userIdRef.current ?? null,
+          payload: { ...payload, client_id: undefined },
+          label,
+        });
         return { queued: true, data: null };
       }
       throw err;

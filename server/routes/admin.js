@@ -563,7 +563,7 @@ router.get('/backups', async (req, res, next) => {
 router.get('/backups/download', async (req, res, next) => {
   try {
     const name = path.basename(String(req.query.name || ''));
-    if (!name.endsWith('.zip') || name.includes('..')) {
+    if (!/^[a-zA-Z0-9._-]+\.zip$/.test(name) || name.includes('..')) {
       return res.status(400).json({ error: 'Bad backup name.' });
     }
     const { readBackupFile } = await import('../storage.js');
@@ -590,8 +590,9 @@ router.get('/errors.csv', async (req, res, next) => {
       maxLimit: 100000,
     });
     const esc = (v) => {
-      const s = v == null ? '' : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      const raw = v == null ? '' : String(v);
+      const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const lines = ['Timestamp (UTC),Source,Kind,Message,URL,User code,User name,Stack'];
     for (const e of rows) {
@@ -629,14 +630,15 @@ router.post('/trash/:id/restore', async (req, res, next) => {
 router.post('/trash/:id/purge', async (req, res, next) => {
   try {
     const { purgeTrash } = await import('../trash.js');
-    res.json(await purgeTrash({ trashId: req.params.id, user: req.user, reason: req.body?.reason }));
+    res.json(await purgeTrash({ trashId: req.params.id, user: req.user, reason: req.body?.reason, password: req.body?.password }));
   } catch (err) { next(err); }
 });
 
-/** CSV field escaping: quote when needed, double embedded quotes. */
+/** CSV field escaping: neutralize spreadsheet formulas, quote when needed. */
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
-  const s = String(v);
+  const raw = String(v);
+  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -646,7 +648,8 @@ const csvCell = (v) => {
  * wipe. Password hashes are stripped from the users table for safety.
  */
 const BACKUP_TABLES = [
-  'users', 'shops', 'products', 'bills', 'bill_items', 'collections', 'cash_denominations',
+  'users', 'shops', 'products', 'stock_batches', 'credit_notes',
+  'bills', 'bill_items', 'collections', 'cash_denominations',
   'bank_matches', 'short_items', 'cancellations', 'bill_edits', 'day_sessions',
 ];
 
@@ -698,6 +701,8 @@ router.post('/factory-reset', async (req, res, next) => {
       'short_items',
       'cancellations',
       'collections',
+      'credit_notes',
+      'stock_batches',
       'bills',
       'shops',
       'products',

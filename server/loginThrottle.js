@@ -16,11 +16,28 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX = { codeIp: 15, code: 60, ip: 200 };
 
 const store = new Map(); // key -> number[] (timestamps within the window)
+const MAX_KEYS = 5000;
 const keyCodeIp = (code, ip) => `codeIp:${code}:${ip}`;
 const keyCode = (code) => `code:${code}`;
 const keyIp = (ip) => `ip:${ip}`;
 
+function prune(now) {
+  const cut = now - WINDOW_MS;
+  for (const [k, list] of store) {
+    const kept = list.filter((t) => t > cut);
+    if (kept.length) store.set(k, kept);
+    else store.delete(k);
+  }
+  // If still oversized under heavy spraying, evict oldest entries.
+  while (store.size > MAX_KEYS) {
+    const first = store.keys().next().value;
+    if (first === undefined) break;
+    store.delete(first);
+  }
+}
+
 function push(key, now) {
+  if (store.size > MAX_KEYS) prune(now);
   const cut = now - WINDOW_MS;
   const list = (store.get(key) || []).filter((t) => t > cut);
   list.push(now);

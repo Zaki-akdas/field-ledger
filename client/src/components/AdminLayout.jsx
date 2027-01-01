@@ -297,12 +297,9 @@ const EXPORT_BY_PATH = {
   '/admin/collection': 'collection',
   '/admin/salesmen': 'salesmen',
   '/admin/bills': 'bills',
-  '/admin/crd': 'crd',
-  '/admin/cn': 'cn',
   '/admin/cancellations': 'cancellations',
   '/admin/shortages': 'shortages',
   '/admin/cash': 'cash-rollup',
-  '/admin/audit': 'audit',
 };
 
 // Sidebar quiet actions (sign out, factory reset, dark mode): one shared shape

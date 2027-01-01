@@ -53,10 +53,14 @@ export default function Reconciliation() {
   const r = data;
 
   const settledPct = r.expected > 0 ? Math.round((r.actual / r.expected) * 100) : 100;
-  const salesmanRows = (salesmen.data?.salesmen || []).map((s) => ({
-    ...s,
-    row: (data.salesmen || []).find((x) => x.id === s.id),
-  }));
+  const salesmanRows = salesmanId
+    ? (data.salesmen || []).map((x) => ({ id: x.id, code: x.code, name: x.name, row: x }))
+    : ((salesmen.data?.salesmen || []).length
+      ? (salesmen.data?.salesmen || []).map((s) => ({
+        ...s,
+        row: (data.salesmen || []).find((x) => x.id === s.id),
+      }))
+      : (data.salesmen || []).map((x) => ({ id: x.id, code: x.code, name: x.name, row: x })));
   const topVariance = [...salesmanRows]
     .filter((s) => s.row && s.row.variance > 1)
     .sort((a, b) => b.row.variance - a.row.variance)[0];

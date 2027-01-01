@@ -55,11 +55,16 @@ export function recordError(report) {
       user_code: clip(report.user_code, 'user_code'),
       context: report.context && typeof report.context === 'object' ? report.context : null,
     };
+    let contextJson = null;
+    if (row.context) {
+      const s = JSON.stringify(row.context);
+      contextJson = s.length <= 4096 ? s : JSON.stringify({ truncated: true, bytes: s.length });
+    }
     const promise = pool
       .query(
         `INSERT INTO error_reports (source, kind, message, stack, component_stack, url, user_agent, user_id, user_code, context)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [row.source, row.kind, row.message, row.stack, row.component_stack, row.url, row.user_agent, row.user_id, row.user_code, row.context ? JSON.stringify(row.context) : null],
+        [row.source, row.kind, row.message, row.stack, row.component_stack, row.url, row.user_agent, row.user_id, row.user_code, contextJson],
       )
       .then(() => {
         insertsSincePrune += 1;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, getToken } from '../lib/api.js';
 import { useI18n } from '../lib/i18n.jsx';
 
@@ -300,9 +301,9 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
         )}
       </button>
 
-      {isActive && url && (
+      {isActive && url && createPortal(
         <div
-          className="anim-fade fixed inset-0 z-[60] flex items-center justify-center bg-ink/80 p-4"
+          className="anim-fade fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label={alt}
@@ -319,7 +320,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
               aria-label={t('Previous photo')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); photoStep(-1); }}
-              className="anim-fade absolute left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-[24px] leading-none text-paper hover:bg-ink/85"
+              className="anim-fade absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-[24px] leading-none text-white hover:bg-black/85"
             >
               ‹
             </button>
@@ -328,7 +329,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
             ref={imgRef}
             src={url}
             alt={alt}
-            className="anim-scale max-h-[92vh] max-w-full select-none rounded-lg object-contain shadow-raise"
+            className="anim-scale max-h-[88vh] max-w-full select-none rounded-lg object-contain shadow-raise"
             draggable={false}
             onDragStart={stopDrag}
             onClick={(e) => e.stopPropagation()}
@@ -339,7 +340,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
               aria-label={t('Next photo')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); photoStep(1); }}
-              className="absolute right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-[24px] leading-none text-paper hover:bg-ink/85"
+              className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-[24px] leading-none text-white hover:bg-black/85"
             >
               ›
             </button>
@@ -351,7 +352,7 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
               title={t('Save photo')}
               onPointerDown={stopDrag}
               onClick={savePhoto}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-ink/60 px-3 text-[13px] font-medium text-paper hover:bg-ink/80"
+              className="flex h-9 items-center gap-1.5 rounded-full bg-black/65 px-3 text-[13px] font-medium text-white hover:bg-black/85"
             >
               <span aria-hidden="true" className="text-[15px] leading-none">↓</span>
               {t('Save')}
@@ -361,16 +362,17 @@ export default function AttachmentPhoto({ name, className = '', alt = 'Attachmen
               aria-label={t('Close')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={photoClose}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink/60 text-[18px] text-paper hover:bg-ink/80"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-[18px] text-white hover:bg-black/85"
             >
               ✕
             </button>
           </div>
-          <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex flex-col items-center gap-0.5 bg-gradient-to-t from-ink/70 to-transparent px-4 pb-3 pt-12">
-            {name && <p className="max-w-full truncate text-[12px] text-paper/85">{name}</p>}
-            {total > 1 && <p className="num text-[12px] text-paper/60">{t('{index} of {total}', { index: index + 1, total })}</p>}
+          <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex flex-col items-center gap-0.5 bg-gradient-to-t from-black/75 to-transparent px-4 pb-3 pt-12">
+            {name && <p className="max-w-full truncate text-[12px] text-white/90">{name}</p>}
+            {total > 1 && <p className="num text-[12px] text-white/70">{t('{index} of {total}', { index: index + 1, total })}</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
